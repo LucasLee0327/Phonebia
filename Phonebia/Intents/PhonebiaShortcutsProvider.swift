@@ -30,6 +30,15 @@ public struct PhonebiaShortcutsProvider: AppShortcutsProvider {
             systemImageName: "key.radiowaves.forward"
         )
         AppShortcut(
+            intent: InstantShortPassIntent(),
+            phrases: [
+                "使用 \(.applicationName) 極速短時通行",
+                "用 \(.applicationName) 秒開急用通行證"
+            ],
+            shortTitle: "極速短時通行",
+            systemImageName: "bolt.fill"
+        )
+        AppShortcut(
             intent: QuickLockIntent(),
             phrases: [
                 "開啟 \(.applicationName) 專注鎖定",

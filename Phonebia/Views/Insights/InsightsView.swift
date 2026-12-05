@@ -149,6 +149,15 @@ public struct InsightsView: View {
                             HStack {
                                 Text(log.appName)
                                     .font(IndustrialTheme.display(14, weight: .bold))
+                                if log.isInstantShortPass {
+                                    Text("極速")
+                                        .font(IndustrialTheme.mono(9, weight: .bold))
+                                        .foregroundStyle(IndustrialTheme.silentCyan)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(IndustrialTheme.silentCyan.opacity(0.18))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
                                 if log.wasOverQuota {
                                     Text("超額")
                                         .font(IndustrialTheme.mono(9, weight: .bold))

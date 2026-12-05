@@ -240,16 +240,30 @@ public final class PhonebiaStore {
     }
 
     @discardableResult
+    public func issueInstantShortPass(for app: MonitoredApp, now: Date = Date()) -> EmergencyPass {
+        let minutes = max(1, min(3, state.emergencyConfig.instantPassDurationMinutes))
+        return issueEmergencyPass(
+            for: app,
+            reason: "極速短時通行（\(minutes) 分鐘）",
+            durationMinutes: minutes,
+            cooldownWaitedSeconds: 0,
+            isInstantShortPass: true,
+            now: now
+        )
+    }
+
+    @discardableResult
     public func issueEmergencyPass(
         for app: MonitoredApp,
         reason: String,
         durationMinutes: Int,
         cooldownWaitedSeconds: Int,
+        isInstantShortPass: Bool = false,
         now: Date = Date()
     ) -> EmergencyPass {
         pruneExpiredSessions(now: now, saveIfChanged: false)
 
-        let wasOverQuota = RuleEngine.isOverDailyQuota(in: state, at: now)
+        let wasOverQuota = !isInstantShortPass && RuleEngine.isOverDailyQuota(in: state, at: now)
         let expiresAt = now.addingTimeInterval(TimeInterval(durationMinutes * 60))
         let pass = EmergencyPass(
             appID: app.id,
@@ -270,6 +284,7 @@ public final class PhonebiaStore {
             cooldownWaitedSeconds: cooldownWaitedSeconds,
             frictionMode: state.emergencyConfig.frictionMode,
             wasOverQuota: wasOverQuota,
+            isInstantShortPass: isInstantShortPass,
             timestamp: now
         )
         state.emergencyLogs.insert(log, at: 0)

@@ -12,8 +12,24 @@ public struct EmergencySettingsSheet: View {
     public var body: some View {
         NavigationStack {
             Form {
-                Section("冷靜等待時間（全程無聲）") {
+                Section("⚡ 極速短時通行（急用秒開）") {
+                    Toggle("啟用免等待極速短時通行", isOn: $config.instantPassEnabled)
+                    if config.instantPassEnabled {
+                        Picker("超短通行時長", selection: $config.instantPassDurationMinutes) {
+                            Text("1 分鐘").tag(1)
+                            Text("2 分鐘（建議）").tag(2)
+                            Text("3 分鐘").tag(3)
+                        }
+                    }
+                    Text("點擊後免等待立刻放行並開啟目標 App；靠極短時效防止滑手機，到期立即恢復封鎖。")
+                        .font(.caption)
+                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                }
+
+                Section("一般長時通行・冷靜等待時間（全程無聲）") {
                     Picker("基礎冷靜秒數", selection: $config.cooldownSeconds) {
+                        Text("5 秒").tag(5)
+                        Text("10 秒").tag(10)
                         Text("15 秒").tag(15)
                         Text("25 秒（建議）").tag(25)
                         Text("45 秒").tag(45)

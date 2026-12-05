@@ -45,6 +45,8 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
     public var dailyQuotaEnabled: Bool
     public var dailyFreeQuota: Int
     public var escalateCooldownWhenOverQuota: Bool
+    public var instantPassEnabled: Bool
+    public var instantPassDurationMinutes: Int
 
     public init(
         cooldownSeconds: Int = 25,
@@ -55,7 +57,9 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
         defaultPassDurationMinutes: Int = 5,
         dailyQuotaEnabled: Bool = true,
         dailyFreeQuota: Int = 2,
-        escalateCooldownWhenOverQuota: Bool = true
+        escalateCooldownWhenOverQuota: Bool = true,
+        instantPassEnabled: Bool = true,
+        instantPassDurationMinutes: Int = 2
     ) {
         self.cooldownSeconds = cooldownSeconds
         self.frictionMode = frictionMode
@@ -66,6 +70,8 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
         self.dailyQuotaEnabled = dailyQuotaEnabled
         self.dailyFreeQuota = dailyFreeQuota
         self.escalateCooldownWhenOverQuota = escalateCooldownWhenOverQuota
+        self.instantPassEnabled = instantPassEnabled
+        self.instantPassDurationMinutes = max(1, min(3, instantPassDurationMinutes))
     }
 
     public static let presetReasons: [String] = [
@@ -119,6 +125,7 @@ public struct EmergencyAuditLog: Identifiable, Codable, Hashable, Sendable {
     public var cooldownWaitedSeconds: Int
     public var frictionMode: EmergencyFrictionMode
     public var wasOverQuota: Bool
+    public var isInstantShortPass: Bool
     public var timestamp: Date
 
     public init(
@@ -130,6 +137,7 @@ public struct EmergencyAuditLog: Identifiable, Codable, Hashable, Sendable {
         cooldownWaitedSeconds: Int,
         frictionMode: EmergencyFrictionMode,
         wasOverQuota: Bool,
+        isInstantShortPass: Bool = false,
         timestamp: Date = Date()
     ) {
         self.id = id
@@ -140,6 +148,7 @@ public struct EmergencyAuditLog: Identifiable, Codable, Hashable, Sendable {
         self.cooldownWaitedSeconds = cooldownWaitedSeconds
         self.frictionMode = frictionMode
         self.wasOverQuota = wasOverQuota
+        self.isInstantShortPass = isInstantShortPass
         self.timestamp = timestamp
     }
 }

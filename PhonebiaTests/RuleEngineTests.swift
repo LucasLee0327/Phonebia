@@ -269,4 +269,34 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(store.state.alarmSettings.theme, .clinicalAudit)
         XCTAssertEqual(store.state.alarmSettings.soundProfile, .classicAlarm)
     }
+
+    @MainActor
+    func testInstantShortPassGrantsShortWindowAndExpiresQuickly() {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("phonebia_instant_test_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let store = PhonebiaStore(fileURL: tempURL)
+        guard let app = store.state.monitoredApps.first else {
+            XCTFail("Expected seeded monitored app")
+            return
+        }
+
+        // Force an always-on Quick Lock so the app is otherwise blocked
+        let now = gregorianCalendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 15, minute: 0))!
+        store.activateQuickLock(durationMinutes: 60, appliesToAllApps: true, now: now)
+        XCTAssertTrue(RuleEngine.evaluate(appID: app.id, in: store.state, at: now, calendar: gregorianCalendar).isBlocked)
+
+        // Issue zero-wait 2-minute Instant Short Pass
+        let pass = store.issueInstantShortPass(for: app, now: now)
+        XCTAssertEqual(pass.remainingSeconds(at: now), 120)
+        XCTAssertEqual(store.state.emergencyLogs.first?.isInstantShortPass, true)
+        XCTAssertEqual(store.state.emergencyLogs.first?.cooldownWaitedSeconds, 0)
+
+        // Immediately allowed at +30s
+        XCTAssertFalse(RuleEngine.evaluate(appID: app.id, in: store.state, at: now.addingTimeInterval(30), calendar: gregorianCalendar).isBlocked)
+
+        // Automatically blocked again at +121s
+        XCTAssertTrue(RuleEngine.evaluate(appID: app.id, in: store.state, at: now.addingTimeInterval(121), calendar: gregorianCalendar).isBlocked)
+    }
 }

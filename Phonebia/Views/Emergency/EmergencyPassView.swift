@@ -145,8 +145,51 @@ public struct EmergencyPassView: View {
         }
     }
 
+    private var instantShortPassCard: some View {
+        let minutes = max(1, min(3, store.state.emergencyConfig.instantPassDurationMinutes))
+        return HardwareCard(borderColor: IndustrialTheme.safeEmerald.opacity(0.55)) {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeaderTag(
+                    "INSTANT",
+                    title: "⚡ 極速短時通行（免等待秒開）",
+                    trailing: "限時 \(minutes) 分鐘"
+                )
+                Text("真的在 5 秒內急需使用？點一下目標 App 立即無聲放行，時間一到自動恢復封鎖，完全不夠坐著耍廢。")
+                    .font(.caption)
+                    .foregroundStyle(IndustrialTheme.inkSecondary)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(store.state.monitoredApps) { app in
+                            Button {
+                                triggerInstantShortPass(for: app)
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "bolt.fill")
+                                        .font(.caption)
+                                    Text(app.name)
+                                        .font(IndustrialTheme.display(14, weight: .bold))
+                                }
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 10)
+                                .background(IndustrialTheme.safeEmerald)
+                                .foregroundStyle(.black)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private var requestConfigurationView: some View {
         VStack(spacing: 16) {
+            if store.state.emergencyConfig.instantPassEnabled && !store.state.monitoredApps.isEmpty {
+                instantShortPassCard
+            }
+
             // Quota & Penalty readout
             let usedToday = RuleEngine.todayEmergencyCount(in: store.state, at: now)
             let quota = store.state.emergencyConfig.dailyFreeQuota
@@ -528,6 +571,19 @@ public struct EmergencyPassView: View {
             }
         default:
             break
+        }
+    }
+
+    private func triggerInstantShortPass(for app: MonitoredApp) {
+        HapticAlarmEngine.shared.playSuccessPulse()
+        let minutes = max(1, min(3, store.state.emergencyConfig.instantPassDurationMinutes))
+        selectedAppID = app.id
+        selectedDurationMinutes = minutes
+        let pass = store.issueInstantShortPass(for: app)
+        NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass)
+        stage = .passIssued(pass.id)
+        if let url = app.launchURL {
+            openURL(url)
         }
     }
 
