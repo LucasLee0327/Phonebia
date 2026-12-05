@@ -1,0 +1,145 @@
+import Foundation
+
+public enum EmergencyFrictionMode: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
+    case cooldownOnly = "cooldownOnly"
+    case holdButton = "holdButton"
+    case typePhrase = "typePhrase"
+    case holdAndType = "holdAndType"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .cooldownOnly: return "純冷靜倒數"
+        case .holdButton: return "冷靜 + 長按確認"
+        case .typePhrase: return "冷靜 + 手動宣誓"
+        case .holdAndType: return "雙重高摩擦（長按 + 手動宣誓）"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .cooldownOnly: return "僅需等待冷靜倒數並填寫理由，適合偶發急用"
+        case .holdButton: return "倒數後須持續長按按鈕數秒不放，阻斷盲按反射"
+        case .typePhrase: return "倒數後須一字不差輸入承諾句，強迫大腦清醒確認"
+        case .holdAndType: return "同時要求輸入承諾句與持續長按，最高防禦規格"
+        }
+    }
+
+    public var requiresHold: Bool {
+        self == .holdButton || self == .holdAndType
+    }
+
+    public var requiresPhrase: Bool {
+        self == .typePhrase || self == .holdAndType
+    }
+}
+
+public struct EmergencyConfig: Codable, Hashable, Sendable {
+    public var cooldownSeconds: Int
+    public var frictionMode: EmergencyFrictionMode
+    public var holdDurationSeconds: Int
+    public var commitmentPhrase: String
+    public var availablePassDurationsMinutes: [Int]
+    public var defaultPassDurationMinutes: Int
+    public var dailyQuotaEnabled: Bool
+    public var dailyFreeQuota: Int
+    public var escalateCooldownWhenOverQuota: Bool
+
+    public init(
+        cooldownSeconds: Int = 25,
+        frictionMode: EmergencyFrictionMode = .holdButton,
+        holdDurationSeconds: Int = 8,
+        commitmentPhrase: String = "我只處理這件事就立刻關閉",
+        availablePassDurationsMinutes: [Int] = [3, 5, 10],
+        defaultPassDurationMinutes: Int = 5,
+        dailyQuotaEnabled: Bool = true,
+        dailyFreeQuota: Int = 2,
+        escalateCooldownWhenOverQuota: Bool = true
+    ) {
+        self.cooldownSeconds = cooldownSeconds
+        self.frictionMode = frictionMode
+        self.holdDurationSeconds = holdDurationSeconds
+        self.commitmentPhrase = commitmentPhrase
+        self.availablePassDurationsMinutes = availablePassDurationsMinutes
+        self.defaultPassDurationMinutes = defaultPassDurationMinutes
+        self.dailyQuotaEnabled = dailyQuotaEnabled
+        self.dailyFreeQuota = dailyFreeQuota
+        self.escalateCooldownWhenOverQuota = escalateCooldownWhenOverQuota
+    }
+
+    public static let presetReasons: [String] = [
+        "回覆家人或重要對象緊急訊息",
+        "工作／課業臨時聯絡或查證資料",
+        "查詢交通路線、票券或活動集合資訊",
+        "接收雙重驗證碼或帳戶安全通知",
+        "其他不可延後之事務"
+    ]
+}
+
+public struct EmergencyPass: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var appID: UUID
+    public var appName: String
+    public var reason: String
+    public var issuedAt: Date
+    public var expiresAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        appID: UUID,
+        appName: String,
+        reason: String,
+        issuedAt: Date = Date(),
+        expiresAt: Date
+    ) {
+        self.id = id
+        self.appID = appID
+        self.appName = appName
+        self.reason = reason
+        self.issuedAt = issuedAt
+        self.expiresAt = expiresAt
+    }
+
+    public func isActive(at date: Date = Date()) -> Bool {
+        expiresAt > date
+    }
+
+    public func remainingSeconds(at date: Date = Date()) -> Int {
+        max(0, Int(ceil(expiresAt.timeIntervalSince(date))))
+    }
+}
+
+public struct EmergencyAuditLog: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var appID: UUID
+    public var appName: String
+    public var reason: String
+    public var durationMinutes: Int
+    public var cooldownWaitedSeconds: Int
+    public var frictionMode: EmergencyFrictionMode
+    public var wasOverQuota: Bool
+    public var timestamp: Date
+
+    public init(
+        id: UUID = UUID(),
+        appID: UUID,
+        appName: String,
+        reason: String,
+        durationMinutes: Int,
+        cooldownWaitedSeconds: Int,
+        frictionMode: EmergencyFrictionMode,
+        wasOverQuota: Bool,
+        timestamp: Date = Date()
+    ) {
+        self.id = id
+        self.appID = appID
+        self.appName = appName
+        self.reason = reason
+        self.durationMinutes = durationMinutes
+        self.cooldownWaitedSeconds = cooldownWaitedSeconds
+        self.frictionMode = frictionMode
+        self.wasOverQuota = wasOverQuota
+        self.timestamp = timestamp
+    }
+}

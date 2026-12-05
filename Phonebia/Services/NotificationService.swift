@@ -1,0 +1,102 @@
+import Foundation
+import UserNotifications
+
+@MainActor
+public final class NotificationService {
+    public static let shared = NotificationService()
+
+    private init() {}
+
+    public func requestAuthorization() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        do {
+            return try await center.requestAuthorization(options: [.alert, .sound, .badge])
+        } catch {
+            return false
+        }
+    }
+
+    public func authorizationStatus() async -> UNAuthorizationStatus {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus
+    }
+
+    public func scheduleEmergencyPassExpiryNotifications(for pass: EmergencyPass) {
+        let center = UNUserNotificationCenter.current()
+        let warnID = "phonebia.pass.warn.\(pass.appID.uuidString)"
+        let expireID = "phonebia.pass.expire.\(pass.appID.uuidString)"
+        center.removePendingNotificationRequests(withIdentifiers: [warnID, expireID])
+
+        let totalSeconds = pass.expiresAt.timeIntervalSinceNow
+        if totalSeconds > 75 {
+            let warnContent = UNMutableNotificationContent()
+            warnContent.title = "緊急通行證即將到期"
+            warnContent.body = "\(pass.appName) 剩餘 1 分鐘通行時間，請準備收尾關閉。"
+            warnContent.sound = .default
+            warnContent.interruptionLevel = .timeSensitive
+
+            let warnTrigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: totalSeconds - 60,
+                repeats: false
+            )
+            center.add(UNNotificationRequest(identifier: warnID, content: warnContent, trigger: warnTrigger))
+        }
+
+        if totalSeconds > 5 {
+            let expireContent = UNMutableNotificationContent()
+            expireContent.title = "通行時間已結束"
+            expireContent.body = "\(pass.appName) 已恢復封鎖警戒。請立刻離開該 App。"
+            expireContent.sound = .default
+            expireContent.interruptionLevel = .timeSensitive
+
+            let expireTrigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: totalSeconds,
+                repeats: false
+            )
+            center.add(UNNotificationRequest(identifier: expireID, content: expireContent, trigger: expireTrigger))
+        }
+    }
+
+    public func cancelEmergencyPassNotifications(for appID: UUID) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [
+            "phonebia.pass.warn.\(appID.uuidString)",
+            "phonebia.pass.expire.\(appID.uuidString)"
+        ])
+    }
+
+    public func scheduleBackgroundEscapeReminder(appName: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "警報尚未解除"
+        content.body = "偵測到離開 Phonebia，\(appName) 仍處於禁止時段，請回畫面確認關閉。"
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1.5, repeats: false)
+        let req = UNNotificationRequest(
+            identifier: "phonebia.escape.reminder",
+            content: content,
+            trigger: trigger
+        )
+        UNUserNotificationCenter.current().add(req)
+    }
+
+    public func scheduleSideStoreResignReminder(from signedAt: Date) {
+        let center = UNUserNotificationCenter.current()
+        let id = "phonebia.sidestore.resign"
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+
+        // Remind on Day 6 (24h before 7-day free sideload expiration)
+        let fireDate = signedAt.addingTimeInterval(6 * 24 * 3600)
+        guard fireDate > Date() else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "SideStore 簽章剩餘不到 24 小時"
+        content.body = "請開啟 SideStore 進行續簽，避免 Phonebia 防線過期失效。"
+        content.sound = .default
+
+        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+}

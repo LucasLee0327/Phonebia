@@ -1,0 +1,93 @@
+name: Build Unsigned IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-package:
+    name: Test, Archive & Package Phonebia.ipa
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Latest Xcode & Inspect Tooling
+        run: |
+          if [ -d "/Applications/Xcode_16.2.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.2.app
+          elif [ -d "/Applications/Xcode_16.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.app
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Run Unit Tests on iOS Simulator
+        run: |
+          set -o pipefail
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devs in data.get('devices', {}).items():
+              if 'iOS' in runtime:
+                  for d in devs:
+                      if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                          print(d['udid'])
+                          sys.exit(0)
+          sys.exit(1)
+          ")
+          echo "Using Simulator UDID: $SIM_UDID"
+          xcodebuild test \
+            -project Phonebia.xcodeproj \
+            -scheme Phonebia \
+            -destination "id=$SIM_UDID" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY=""
+
+      - name: Build Unsigned Release Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Phonebia.xcodeproj \
+            -scheme Phonebia \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/Phonebia.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+      - name: Package Unsigned IPA for SideStore
+        run: |
+          mkdir -p build/Payload
+          cp -r build/Phonebia.xcarchive/Products/Applications/Phonebia.app build/Payload/
+          cd build
+          zip -qr Phonebia-unsigned.ipa Payload
+          cd ..
+          unzip -l build/Phonebia-unsigned.ipa | head -n 30
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phonebia-unsigned-ipa
+          path: build/Phonebia-unsigned.ipa
+          retention-days: 90
+
+      - name: Publish GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/Phonebia-unsigned.ipa

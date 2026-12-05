@@ -1,0 +1,461 @@
+import CryptoKit
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+public final class PhonebiaStore {
+    public static let shared = PhonebiaStore()
+
+    public private(set) var state: PhonebiaState
+    public private(set) var lastPersistError: String?
+    public private(set) var isSettingsUnlocked: Bool = false
+
+    public var requiresPasscodeForSettings: Bool {
+        state.settingsLockEnabled && state.settingsPasscodeHash != nil && !isSettingsUnlocked
+    }
+
+    private let fileURL: URL
+
+    public init(fileURL: URL? = nil) {
+        let resolvedURL = fileURL ?? Self.defaultStateURL()
+        self.fileURL = resolvedURL
+        self.state = Self.loadOrSeed(from: resolvedURL)
+        pruneExpiredSessions()
+    }
+
+    // MARK: - Persistence
+
+    public static func defaultStateURL() -> URL {
+        let fm = FileManager.default
+        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fm.temporaryDirectory
+        let dir = appSupport.appendingPathComponent("Phonebia", isDirectory: true)
+        if !fm.fileExists(atPath: dir.path) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir.appendingPathComponent("state_v1.json")
+    }
+
+    private static func loadOrSeed(from url: URL) -> PhonebiaState {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let data = try? Data(contentsOf: url),
+           let decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+            return decoded
+        }
+        let seeded = PhonebiaState.seededDefault()
+        persist(state: seeded, to: url)
+        return seeded
+    }
+
+    @discardableResult
+    private static func persist(state: PhonebiaState, to url: URL) -> Error? {
+        do {
+            let dir = url.deletingLastPathComponent()
+            if !FileManager.default.fileExists(atPath: dir.path) {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(state)
+            try data.write(to: url, options: [.atomic])
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    public func reloadFromDisk() {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let data = try? Data(contentsOf: fileURL),
+           let decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+            self.state = decoded
+            pruneExpiredSessions(saveIfChanged: false)
+        }
+    }
+
+    private func save() {
+        if let err = Self.persist(state: state, to: fileURL) {
+            lastPersistError = err.localizedDescription
+        } else {
+            lastPersistError = nil
+        }
+    }
+
+    public func pruneExpiredSessions(now: Date = Date(), saveIfChanged: Bool = true) {
+        var changed = false
+        let filteredPasses = state.activePasses.filter { $0.isActive(at: now) }
+        if filteredPasses.count != state.activePasses.count {
+            state.activePasses = filteredPasses
+            changed = true
+        }
+        if let ql = state.quickLock, ql.endsAt <= now {
+            state.quickLock = nil
+            changed = true
+        }
+        if changed && saveIfChanged {
+            save()
+        }
+    }
+
+    // MARK: - Monitored Apps CRUD
+
+    public func addMonitoredApp(_ app: MonitoredApp) {
+        guard !state.monitoredApps.contains(where: {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                == app.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }) else {
+            return
+        }
+        state.monitoredApps.append(app)
+        save()
+    }
+
+    public func updateMonitoredApp(_ app: MonitoredApp) {
+        guard let idx = state.monitoredApps.firstIndex(where: { $0.id == app.id }) else { return }
+        state.monitoredApps[idx] = app
+        save()
+    }
+
+    public func toggleAppEnabled(id: UUID) {
+        guard let idx = state.monitoredApps.firstIndex(where: { $0.id == id }) else { return }
+        state.monitoredApps[idx].isEnabled.toggle()
+        save()
+    }
+
+    public func markShortcutConfigured(id: UUID, configured: Bool) {
+        guard let idx = state.monitoredApps.firstIndex(where: { $0.id == id }) else { return }
+        state.monitoredApps[idx].shortcutConfigured = configured
+        save()
+    }
+
+    public func deleteMonitoredApp(id: UUID) {
+        state.monitoredApps.removeAll { $0.id == id }
+        state.activePasses.removeAll { $0.appID == id }
+        for idx in state.schedules.indices {
+            state.schedules[idx].assignedAppIDs.remove(id)
+        }
+        save()
+    }
+
+    public func findApp(id: UUID?) -> MonitoredApp? {
+        guard let id else { return state.monitoredApps.first }
+        return state.monitoredApps.first { $0.id == id }
+    }
+
+    public func findApp(named name: String) -> MonitoredApp? {
+        let norm = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return state.monitoredApps.first {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == norm
+        }
+    }
+
+    // MARK: - Schedules CRUD (Respects Lock-In Protection)
+
+    public func addSchedule(_ rule: ScheduleRule) {
+        state.schedules.append(rule)
+        save()
+    }
+
+    @discardableResult
+    public func updateSchedule(_ rule: ScheduleRule, now: Date = Date()) -> Bool {
+        guard let idx = state.schedules.firstIndex(where: { $0.id == rule.id }) else { return false }
+        let existing = state.schedules[idx]
+        if existing.isLockedIn(at: now) {
+            // While locked in, disallow disabling or shortening lock-in
+            if !rule.isEnabled {
+                return false
+            }
+        }
+        state.schedules[idx] = rule
+        save()
+        return true
+    }
+
+    @discardableResult
+    public func toggleSchedule(id: UUID, now: Date = Date()) -> Bool {
+        guard let idx = state.schedules.firstIndex(where: { $0.id == id }) else { return false }
+        if state.schedules[idx].isLockedIn(at: now) && state.schedules[idx].isEnabled {
+            return false
+        }
+        state.schedules[idx].isEnabled.toggle()
+        save()
+        return true
+    }
+
+    @discardableResult
+    public func lockSchedule(id: UUID, hours: Int, now: Date = Date()) -> Bool {
+        guard let idx = state.schedules.firstIndex(where: { $0.id == id }) else { return false }
+        let target = now.addingTimeInterval(TimeInterval(hours * 3600))
+        if let currentLock = state.schedules[idx].lockInUntil, currentLock > target {
+            return false
+        }
+        state.schedules[idx].isEnabled = true
+        state.schedules[idx].lockInUntil = target
+        save()
+        return true
+    }
+
+    @discardableResult
+    public func deleteSchedule(id: UUID, now: Date = Date()) -> Bool {
+        guard let existing = state.schedules.first(where: { $0.id == id }) else { return false }
+        guard !existing.isLockedIn(at: now) else { return false }
+        state.schedules.removeAll { $0.id == id }
+        save()
+        return true
+    }
+
+    // MARK: - Quick Lock
+
+    public func activateQuickLock(
+        durationMinutes: Int,
+        appliesToAllApps: Bool = true,
+        targetAppIDs: Set<UUID> = [],
+        now: Date = Date()
+    ) {
+        let clamped = max(5, min(720, durationMinutes))
+        let session = QuickLockSession(
+            startedAt: now,
+            endsAt: now.addingTimeInterval(TimeInterval(clamped * 60)),
+            appliesToAllApps: appliesToAllApps,
+            targetAppIDs: targetAppIDs
+        )
+        state.quickLock = session
+        save()
+    }
+
+    public func clearQuickLock() {
+        state.quickLock = nil
+        save()
+    }
+
+    // MARK: - Emergency Config & Passes
+
+    public func updateEmergencyConfig(_ config: EmergencyConfig) {
+        state.emergencyConfig = config
+        save()
+    }
+
+    @discardableResult
+    public func issueEmergencyPass(
+        for app: MonitoredApp,
+        reason: String,
+        durationMinutes: Int,
+        cooldownWaitedSeconds: Int,
+        now: Date = Date()
+    ) -> EmergencyPass {
+        pruneExpiredSessions(now: now, saveIfChanged: false)
+
+        let wasOverQuota = RuleEngine.isOverDailyQuota(in: state, at: now)
+        let expiresAt = now.addingTimeInterval(TimeInterval(durationMinutes * 60))
+        let pass = EmergencyPass(
+            appID: app.id,
+            appName: app.name,
+            reason: reason.trimmingCharacters(in: .whitespacesAndNewlines),
+            issuedAt: now,
+            expiresAt: expiresAt
+        )
+
+        state.activePasses.removeAll { $0.appID == app.id }
+        state.activePasses.append(pass)
+
+        let log = EmergencyAuditLog(
+            appID: app.id,
+            appName: app.name,
+            reason: pass.reason,
+            durationMinutes: durationMinutes,
+            cooldownWaitedSeconds: cooldownWaitedSeconds,
+            frictionMode: state.emergencyConfig.frictionMode,
+            wasOverQuota: wasOverQuota,
+            timestamp: now
+        )
+        state.emergencyLogs.insert(log, at: 0)
+        if state.emergencyLogs.count > 500 {
+            state.emergencyLogs = Array(state.emergencyLogs.prefix(500))
+        }
+        save()
+        return pass
+    }
+
+    public func revokeEmergencyPass(id: UUID) {
+        state.activePasses.removeAll { $0.id == id }
+        save()
+    }
+
+    // MARK: - Alarm Settings, Custom Sounds & Breach History
+
+    public func updateAlarmSettings(_ settings: AlarmSettings) {
+        state.alarmSettings = settings
+        save()
+    }
+
+    public func addCustomSound(_ item: CustomSoundItem, selectImmediately: Bool = true) {
+        state.customSounds.insert(item, at: 0)
+        if selectImmediately {
+            state.alarmSettings.soundProfile = .customAudio
+            state.alarmSettings.selectedCustomSoundID = item.id
+        }
+        save()
+    }
+
+    public func deleteCustomSound(id: UUID) {
+        if let existing = state.customSounds.first(where: { $0.id == id }) {
+            CustomAudioRecorder.deleteFile(for: existing)
+        }
+        state.customSounds.removeAll { $0.id == id }
+        if state.alarmSettings.selectedCustomSoundID == id {
+            if let next = state.customSounds.first {
+                state.alarmSettings.selectedCustomSoundID = next.id
+            } else {
+                state.alarmSettings.selectedCustomSoundID = nil
+                if state.alarmSettings.soundProfile == .customAudio {
+                    state.alarmSettings.soundProfile = .classicAlarm
+                }
+            }
+        }
+        save()
+    }
+
+    // MARK: - Custom Media (Photos / GIFs)
+
+    public func addCustomMedia(_ item: CustomMediaItem, selectImmediately: Bool = true) {
+        state.customMedia.insert(item, at: 0)
+        if selectImmediately {
+            state.alarmSettings.selectedCustomMediaID = item.id
+            state.alarmSettings.theme = .customMedia
+        }
+        save()
+    }
+
+    public func deleteCustomMedia(id: UUID) {
+        if let existing = state.customMedia.first(where: { $0.id == id }) {
+            CustomMediaManager.deleteFile(for: existing)
+        }
+        state.customMedia.removeAll { $0.id == id }
+        if state.alarmSettings.selectedCustomMediaID == id {
+            if let next = state.customMedia.first {
+                state.alarmSettings.selectedCustomMediaID = next.id
+            } else {
+                state.alarmSettings.selectedCustomMediaID = nil
+                if state.alarmSettings.theme == .customMedia {
+                    state.alarmSettings.theme = .clinicalAudit
+                }
+            }
+        }
+        save()
+    }
+
+    // MARK: - Extreme Mode Gate & Settings PIN Lock
+
+    public func unlockExtremeMode() {
+        state.alarmSettings.extremeModeUnlocked = true
+        save()
+    }
+
+    public func relockExtremeMode() {
+        state.alarmSettings.extremeModeUnlocked = false
+        if state.alarmSettings.theme.isExtreme {
+            state.alarmSettings.theme = .clinicalAudit
+        }
+        if state.alarmSettings.soundProfile.isExtreme {
+            state.alarmSettings.soundProfile = .classicAlarm
+        }
+        save()
+    }
+
+    public static func hashPasscode(_ pin: String) -> String {
+        let salted = "phonebia.pin.v1.\(pin)"
+        let digest = SHA256.hash(data: Data(salted.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    public func enableSettingsPasscode(_ pin: String) {
+        let trimmed = pin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 4 else { return }
+        state.settingsPasscodeHash = Self.hashPasscode(trimmed)
+        state.settingsLockEnabled = true
+        isSettingsUnlocked = true
+        save()
+    }
+
+    @discardableResult
+    public func unlockSettings(with pin: String) -> Bool {
+        guard let expectedHash = state.settingsPasscodeHash else {
+            isSettingsUnlocked = true
+            return true
+        }
+        let candidate = Self.hashPasscode(pin.trimmingCharacters(in: .whitespacesAndNewlines))
+        if candidate == expectedHash {
+            isSettingsUnlocked = true
+            return true
+        }
+        return false
+    }
+
+    @discardableResult
+    public func disableSettingsPasscode(with pin: String) -> Bool {
+        guard unlockSettings(with: pin) else { return false }
+        state.settingsLockEnabled = false
+        state.settingsPasscodeHash = nil
+        isSettingsUnlocked = false
+        save()
+        return true
+    }
+
+    public func relockSettings() {
+        if state.settingsLockEnabled && state.settingsPasscodeHash != nil {
+            isSettingsUnlocked = false
+        }
+    }
+
+    public func recordBreachStart(app: MonitoredApp, ruleTitle: String, at date: Date = Date()) -> UUID {
+        let event = BreachEvent(
+            appID: app.id,
+            appName: app.name,
+            triggeredAt: date,
+            dismissedAt: nil,
+            ruleTitle: ruleTitle,
+            outcome: .dismissed
+        )
+        state.breachHistory.insert(event, at: 0)
+        if state.breachHistory.count > 1000 {
+            state.breachHistory = Array(state.breachHistory.prefix(1000))
+        }
+        save()
+        return event.id
+    }
+
+    public func finalizeBreach(id: UUID, outcome: BreachOutcome, dismissedAt: Date = Date()) {
+        guard let idx = state.breachHistory.firstIndex(where: { $0.id == id }) else { return }
+        state.breachHistory[idx].dismissedAt = dismissedAt
+        state.breachHistory[idx].outcome = outcome
+        save()
+    }
+
+    // MARK: - Onboarding & SideStore 7-Day Signature Tracker
+
+    public func completeOnboarding() {
+        state.hasCompletedOnboarding = true
+        save()
+    }
+
+    public func markResignedNow(now: Date = Date()) {
+        state.lastSignedAt = now
+        save()
+    }
+
+    public func daysUntilSignatureExpiry(now: Date = Date()) -> Int {
+        let expiry = state.lastSignedAt.addingTimeInterval(7 * 24 * 3600)
+        let seconds = expiry.timeIntervalSince(now)
+        return max(0, Int(ceil(seconds / (24 * 3600))))
+    }
+
+    public func clearAnalyticsHistory() {
+        state.breachHistory.removeAll()
+        state.emergencyLogs.removeAll()
+        save()
+    }
+}
