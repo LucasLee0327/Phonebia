@@ -74,6 +74,23 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
         self.instantPassDurationMinutes = max(1, min(3, instantPassDurationMinutes))
     }
 
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = EmergencyConfig()
+        self.cooldownSeconds = try container.decodeIfPresent(Int.self, forKey: .cooldownSeconds) ?? defaults.cooldownSeconds
+        self.frictionMode = try container.decodeIfPresent(EmergencyFrictionMode.self, forKey: .frictionMode) ?? defaults.frictionMode
+        self.holdDurationSeconds = try container.decodeIfPresent(Int.self, forKey: .holdDurationSeconds) ?? defaults.holdDurationSeconds
+        self.commitmentPhrase = try container.decodeIfPresent(String.self, forKey: .commitmentPhrase) ?? defaults.commitmentPhrase
+        self.availablePassDurationsMinutes = try container.decodeIfPresent([Int].self, forKey: .availablePassDurationsMinutes) ?? defaults.availablePassDurationsMinutes
+        self.defaultPassDurationMinutes = try container.decodeIfPresent(Int.self, forKey: .defaultPassDurationMinutes) ?? defaults.defaultPassDurationMinutes
+        self.dailyQuotaEnabled = try container.decodeIfPresent(Bool.self, forKey: .dailyQuotaEnabled) ?? defaults.dailyQuotaEnabled
+        self.dailyFreeQuota = try container.decodeIfPresent(Int.self, forKey: .dailyFreeQuota) ?? defaults.dailyFreeQuota
+        self.escalateCooldownWhenOverQuota = try container.decodeIfPresent(Bool.self, forKey: .escalateCooldownWhenOverQuota) ?? defaults.escalateCooldownWhenOverQuota
+        self.instantPassEnabled = try container.decodeIfPresent(Bool.self, forKey: .instantPassEnabled) ?? defaults.instantPassEnabled
+        let rawMinutes = try container.decodeIfPresent(Int.self, forKey: .instantPassDurationMinutes) ?? defaults.instantPassDurationMinutes
+        self.instantPassDurationMinutes = max(1, min(3, rawMinutes))
+    }
+
     public static let presetReasons: [String] = [
         "回覆家人或重要對象緊急訊息",
         "工作／課業臨時聯絡或查證資料",
