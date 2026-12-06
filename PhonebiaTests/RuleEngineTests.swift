@@ -299,4 +299,115 @@ final class RuleEngineTests: XCTestCase {
         // Automatically blocked again at +121s
         XCTAssertTrue(RuleEngine.evaluate(appID: app.id, in: store.state, at: now.addingTimeInterval(121), calendar: gregorianCalendar).isBlocked)
     }
+
+    func testBackwardCompatibleDecodingOfLegacyV1State() throws {
+        let legacyJSON = """
+        {
+          "schemaVersion": 1,
+          "monitoredApps": [
+            {
+              "id": "11111111-1111-1111-1111-111111111111",
+              "name": "Facebook",
+              "urlScheme": "fb://",
+              "symbolName": "person.2.wave.2.fill",
+              "accentHex": "#1877F2",
+              "isEnabled": true,
+              "strictness": "standard",
+              "shortcutConfigured": false,
+              "createdAt": "2026-12-05T10:00:00Z"
+            }
+          ],
+          "schedules": [],
+          "emergencyConfig": {},
+          "activePasses": [],
+          "alarmSettings": {
+            "theme": "customMedia",
+            "soundProfile": "classicAlarm"
+          },
+          "customSounds": [],
+          "customMedia": [],
+          "settingsLockEnabled": false,
+          "breachHistory": [],
+          "emergencyLogs": [],
+          "lastSignedAt": "2026-12-05T10:00:00Z",
+          "hasCompletedOnboarding": false
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(PhonebiaState.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.monitoredApps.count, 1)
+        XCTAssertEqual(decoded.blockedWebsites.count, 0)
+        XCTAssertFalse(decoded.universalShortcutConfigured)
+        XCTAssertTrue(decoded.autoRegisterDetectedApps)
+        XCTAssertTrue(decoded.safariAutoTriggerAlarm)
+        XCTAssertFalse(decoded.alarmSettings.customMediaShuffleEnabled)
+        XCTAssertEqual(decoded.alarmSettings.theme, .customMedia)
+    }
+
+    func testCustomMediaShuffleSelectionAndRepeatAvoidance() {
+        let m1 = CustomMediaItem(name: "Img1", fileName: "1.jpg", isGIF: false)
+        let m2 = CustomMediaItem(name: "Gif2", fileName: "2.gif", isGIF: true)
+        let m3 = CustomMediaItem(name: "Img3", fileName: "3.png", isGIF: false)
+        let items = [m1, m2, m3]
+
+        var settings = AlarmSettings(
+            theme: .customMedia,
+            selectedCustomMediaID: m2.id,
+            customMediaShuffleEnabled: false
+        )
+        XCTAssertEqual(settings.pickCustomMedia(from: items)?.id, m2.id)
+
+        settings.customMediaShuffleEnabled = true
+        settings.shuffledCustomMediaIDs = [m1.id, m3.id]
+        for _ in 0..<25 {
+            let picked = settings.pickCustomMedia(from: items, avoiding: m1.id)
+            XCTAssertEqual(picked?.id, m3.id)
+        }
+    }
+
+    func testBlockedWebsiteNormalizationAndSafariSyncRoundTrip() {
+        XCTAssertEqual(BlockedWebsite.normalizeDomain("https://www.YouTube.com/watch?v=123"), "youtube.com")
+        XCTAssertEqual(BlockedWebsite.normalizeDomain("m.facebook.com/home"), "m.facebook.com")
+
+        let site = BlockedWebsite(domain: "https://www.threads.net/explore", displayName: "Threads", alwaysBlock: true)
+        XCTAssertTrue(site.matches(host: "threads.net"))
+        XCTAssertTrue(site.matches(host: "www.threads.net"))
+        XCTAssertFalse(site.matches(host: "notthreads.net"))
+
+        let state = PhonebiaState(
+            blockedWebsites: [site],
+            safariAutoTriggerAlarm: true
+        )
+        guard let url = SafariSyncBuilder.makeSyncURL(from: state) else {
+            XCTFail("Expected sync URL")
+            return
+        }
+        let decoded = SafariSyncBuilder.decodeSyncPayload(from: url)
+        XCTAssertEqual(decoded?.websites.first?.domain, "threads.net")
+        XCTAssertEqual(decoded?.websites.first?.alwaysBlock, true)
+        XCTAssertEqual(decoded?.autoTriggerAlarm, true)
+    }
+
+    @MainActor
+    func testUniversalShortcutHeartbeatAutoRegistersAndFuzzyMatches() {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("phonebia_heartbeat_test_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let store = PhonebiaStore(fileURL: tempURL)
+        let now = Date()
+
+        // Existing preset alias match
+        let matched = store.recordShortcutHeartbeat(appName: "ig", autoRegisterIfMissing: true, at: now)
+        XCTAssertEqual(matched?.name, "Instagram")
+        XCTAssertTrue(store.state.universalShortcutConfigured)
+        XCTAssertTrue(store.hasAnyShortcutSetup)
+
+        // New app detected by Get Current App
+        let autoAdded = store.recordShortcutHeartbeat(appName: "YouTube", autoRegisterIfMissing: true, at: now)
+        XCTAssertEqual(autoAdded?.name, "YouTube")
+        XCTAssertEqual(autoAdded?.urlScheme, "youtube://")
+        XCTAssertTrue(store.state.monitoredApps.contains { $0.name == "YouTube" })
+    }
 }

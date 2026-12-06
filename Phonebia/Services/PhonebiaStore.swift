@@ -10,9 +10,16 @@ public final class PhonebiaStore {
     public private(set) var state: PhonebiaState
     public private(set) var lastPersistError: String?
     public private(set) var isSettingsUnlocked: Bool = false
+    public var statusBannerMessage: String?
 
     public var requiresPasscodeForSettings: Bool {
         state.settingsLockEnabled && state.settingsPasscodeHash != nil && !isSettingsUnlocked
+    }
+
+    public var hasAnyShortcutSetup: Bool {
+        state.universalShortcutConfigured || state.monitoredApps.contains {
+            $0.shortcutConfigured || $0.lastInterceptedAt != nil
+        }
     }
 
     private let fileURL: URL
@@ -147,10 +154,127 @@ public final class PhonebiaStore {
     }
 
     public func findApp(named name: String) -> MonitoredApp? {
-        let norm = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return state.monitoredApps.first {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let norm = trimmed.lowercased()
+        if let exact = state.monitoredApps.first(where: {
             $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == norm
+        }) {
+            return exact
         }
+        return state.monitoredApps.first {
+            MonitoredAppPreset.fuzzyMatchName(trimmed, against: $0)
+        }
+    }
+
+    public func setUniversalShortcutConfigured(_ configured: Bool) {
+        state.universalShortcutConfigured = configured
+        save()
+    }
+
+    public func setAutoRegisterDetectedApps(_ enabled: Bool) {
+        state.autoRegisterDetectedApps = enabled
+        save()
+    }
+
+    @discardableResult
+    public func recordShortcutHeartbeat(
+        appName: String,
+        autoRegisterIfMissing: Bool = true,
+        at date: Date = Date()
+    ) -> MonitoredApp? {
+        let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        state.universalShortcutConfigured = true
+        state.lastDetectedAppName = trimmed
+
+        if let existing = findApp(named: trimmed),
+           let idx = state.monitoredApps.firstIndex(where: { $0.id == existing.id }) {
+            state.monitoredApps[idx].shortcutConfigured = true
+            state.monitoredApps[idx].lastInterceptedAt = date
+            save()
+            return state.monitoredApps[idx]
+        }
+
+        guard autoRegisterIfMissing && state.autoRegisterDetectedApps else {
+            save()
+            return nil
+        }
+
+        let created: MonitoredApp
+        if let preset = MonitoredAppPreset.matchPreset(forName: trimmed) {
+            created = MonitoredApp(
+                name: preset.name,
+                urlScheme: preset.urlScheme,
+                symbolName: preset.symbolName,
+                accentHex: preset.accentHex,
+                isEnabled: true,
+                strictness: .standard,
+                shortcutConfigured: true,
+                lastInterceptedAt: date,
+                createdAt: date
+            )
+        } else {
+            created = MonitoredApp(
+                name: trimmed,
+                urlScheme: "",
+                symbolName: "app.badge.fill",
+                accentHex: "#FF3B1D",
+                isEnabled: true,
+                strictness: .standard,
+                shortcutConfigured: true,
+                lastInterceptedAt: date,
+                createdAt: date
+            )
+        }
+        state.monitoredApps.append(created)
+        save()
+        return created
+    }
+
+    // MARK: - Blocked Websites CRUD (Safari Extension Sync)
+
+    public func addBlockedWebsite(_ site: BlockedWebsite) {
+        let normalized = BlockedWebsite.normalizeDomain(site.domain)
+        guard !normalized.isEmpty else { return }
+        guard !state.blockedWebsites.contains(where: {
+            BlockedWebsite.normalizeDomain($0.domain) == normalized
+        }) else {
+            return
+        }
+        var copy = site
+        copy.domain = normalized
+        state.blockedWebsites.append(copy)
+        save()
+    }
+
+    public func toggleWebsiteEnabled(id: UUID) {
+        guard let idx = state.blockedWebsites.firstIndex(where: { $0.id == id }) else { return }
+        state.blockedWebsites[idx].isEnabled.toggle()
+        save()
+    }
+
+    public func toggleWebsiteAlwaysBlock(id: UUID) {
+        guard let idx = state.blockedWebsites.firstIndex(where: { $0.id == id }) else { return }
+        state.blockedWebsites[idx].alwaysBlock.toggle()
+        save()
+    }
+
+    public func deleteBlockedWebsite(id: UUID) {
+        state.blockedWebsites.removeAll { $0.id == id }
+        save()
+    }
+
+    public func setSafariAutoTriggerAlarm(_ enabled: Bool) {
+        state.safariAutoTriggerAlarm = enabled
+        save()
+    }
+
+    public func markSafariSyncedNow(at date: Date = Date()) {
+        state.lastSafariSyncedAt = date
+        statusBannerMessage = "Safari 網站封鎖規則已同步完成"
+        save()
     }
 
     // MARK: - Schedules CRUD (Respects Lock-In Protection)
@@ -338,6 +462,9 @@ public final class PhonebiaStore {
 
     public func addCustomMedia(_ item: CustomMediaItem, selectImmediately: Bool = true) {
         state.customMedia.insert(item, at: 0)
+        if state.alarmSettings.customMediaShuffleEnabled {
+            state.alarmSettings.shuffledCustomMediaIDs.insert(item.id)
+        }
         if selectImmediately {
             state.alarmSettings.selectedCustomMediaID = item.id
             state.alarmSettings.theme = .customMedia
@@ -350,6 +477,7 @@ public final class PhonebiaStore {
             CustomMediaManager.deleteFile(for: existing)
         }
         state.customMedia.removeAll { $0.id == id }
+        state.alarmSettings.shuffledCustomMediaIDs.remove(id)
         if state.alarmSettings.selectedCustomMediaID == id {
             if let next = state.customMedia.first {
                 state.alarmSettings.selectedCustomMediaID = next.id

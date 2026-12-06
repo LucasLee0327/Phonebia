@@ -2,20 +2,23 @@ import AppIntents
 import Foundation
 
 /// Runs silently in the background (`openAppWhenRun = false`) inside an iOS Shortcuts Automation.
+/// Supports both:
+/// 1) Universal 1-Automation Mode: pass "Get Current App" -> `appNameOverride`
+/// 2) Legacy per-app Mode: pick `targetApp`
 /// Returns `true` when the app IS currently restricted and the Shortcut should trigger `TriggerAlarmIntent`.
 /// Returns `false` when outside restricted hours or covered by an active silent Emergency Pass (zero flicker).
 public struct CheckAppAccessIntent: AppIntent {
     public static let title: LocalizedStringResource = "檢查 Phonebia 是否應攔截 App"
     public static let description = IntentDescription(
-        "於背景靜默判斷目標 App 目前是否處於禁止時段。若回傳「是」，代表需要立即啟動警報；若回傳「否」（例如開放時段或持緊急通行證），則無閃爍放行。"
+        "於背景靜默判斷目標 App 目前是否處於禁止時段。可搭配 iOS「取得目前的 App」傳入 App 名稱達成全機僅需一條通用自動化；若回傳「是」，代表需要立即啟動警報。"
     )
     public static let openAppWhenRun: Bool = false
 
-    @Parameter(title: "受控 App")
-    public var targetApp: MonitoredAppEntity?
-
-    @Parameter(title: "或輸入 App 名稱（選填）")
+    @Parameter(title: "目前開啟的 App 名稱（通用模式建議填「目前的 App」）")
     public var appNameOverride: String?
+
+    @Parameter(title: "指定受控 App（選填，單一 App 模式用）")
+    public var targetApp: MonitoredAppEntity?
 
     public init() {}
 
@@ -23,15 +26,22 @@ public struct CheckAppAccessIntent: AppIntent {
     public func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
         let store = PhonebiaStore.shared
         store.reloadFromDisk()
-        store.pruneExpiredSessions(now: Date(), saveIfChanged: true)
+        let now = Date()
+        store.pruneExpiredSessions(now: now, saveIfChanged: true)
 
         let decision: AccessDecision
-        if let targetApp {
-            decision = RuleEngine.evaluate(appID: targetApp.id, in: store.state, at: Date())
-        } else if let name = appNameOverride, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            decision = RuleEngine.evaluate(appName: name, in: store.state, at: Date())
+        if let name = appNameOverride, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let recordedApp = store.recordShortcutHeartbeat(appName: name, autoRegisterIfMissing: true, at: now) {
+                decision = RuleEngine.evaluate(appID: recordedApp.id, in: store.state, at: now)
+            } else {
+                decision = RuleEngine.evaluate(appName: name, in: store.state, at: now)
+            }
+        } else if let targetApp {
+            store.setUniversalShortcutConfigured(true)
+            store.markShortcutConfigured(id: targetApp.id, configured: true)
+            decision = RuleEngine.evaluate(appID: targetApp.id, in: store.state, at: now)
         } else if let first = store.state.monitoredApps.first {
-            decision = RuleEngine.evaluate(appID: first.id, in: store.state, at: Date())
+            decision = RuleEngine.evaluate(appID: first.id, in: store.state, at: now)
         } else {
             decision = .allowed(.notMonitored)
         }

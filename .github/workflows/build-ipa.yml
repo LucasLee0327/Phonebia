@@ -1,5 +1,8 @@
 name: Build Unsigned IPA
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main]
@@ -74,10 +77,18 @@ jobs:
         run: |
           mkdir -p build/Payload
           cp -r build/Phonebia.xcarchive/Products/Applications/Phonebia.app build/Payload/
+          echo "=== Verifying Main App Info.plist ==="
+          plutil -p build/Payload/Phonebia.app/Info.plist
+          plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "UILaunchScreen"
+          plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "phonebia"
+          plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "LSApplicationQueriesSchemes"
+          echo "=== Verifying Safari Extension Bundle ==="
+          test -f build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/manifest.json
+          plutil -p build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/Info.plist | grep -q "com.apple.Safari.web-extension"
           cd build
           zip -qr Phonebia-unsigned.ipa Payload
           cd ..
-          unzip -l build/Phonebia-unsigned.ipa | head -n 30
+          unzip -l build/Phonebia-unsigned.ipa | head -n 45
 
       - name: Upload Unsigned IPA Artifact
         uses: actions/upload-artifact@v4

@@ -70,10 +70,15 @@ public enum RuleEngine {
         at date: Date = Date(),
         calendar: Calendar = .current
     ) -> AccessDecision {
-        let normalized = appName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let matched = state.monitoredApps.first(where: {
+        let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .allowed(.notMonitored) }
+        let normalized = trimmed.lowercased()
+        let matched = state.monitoredApps.first(where: {
             $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized
-        }) else {
+        }) ?? state.monitoredApps.first(where: {
+            MonitoredAppPreset.fuzzyMatchName(trimmed, against: $0)
+        })
+        guard let matched else {
             return .allowed(.notMonitored)
         }
         return evaluate(appID: matched.id, in: state, at: date, calendar: calendar)

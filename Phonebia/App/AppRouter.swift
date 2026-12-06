@@ -56,6 +56,7 @@ public final class AppRouter {
         let host = url.host?.lowercased() ?? ""
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let appParam = components?.queryItems?.first(where: { $0.name == "app" })?.value
+        let siteParam = components?.queryItems?.first(where: { $0.name == "site" })?.value
 
         let store = PhonebiaStore.shared
         store.reloadFromDisk()
@@ -63,25 +64,49 @@ public final class AppRouter {
         switch host {
         case "alarm":
             let targetApp: MonitoredApp
-            if let appParam, let matched = store.findApp(named: appParam) {
+            if let siteParam, !siteParam.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let domain = BlockedWebsite.normalizeDomain(siteParam)
+                let websiteName = "網站：\(domain)"
+                targetApp = store.findApp(named: websiteName) ?? MonitoredApp(
+                    name: websiteName,
+                    urlScheme: "https://\(domain)",
+                    symbolName: "globe",
+                    accentHex: "#FF3B1D"
+                )
+            } else if let appParam, let matched = store.findApp(named: appParam) {
                 targetApp = matched
             } else if let first = store.state.monitoredApps.first {
                 targetApp = first
             } else {
                 targetApp = MonitoredAppPreset.catalog[0].toMonitoredApp()
             }
-            let decision = RuleEngine.evaluate(appID: targetApp.id, in: store.state)
+
             let ruleTitle: String
-            if case .blocked(let reason, _) = decision {
-                ruleTitle = reason.title
+            if let siteParam, !siteParam.isEmpty {
+                let activeSchedule = store.state.schedules.first { $0.isEnabled && $0.isActive(at: Date()) }
+                ruleTitle = activeSchedule?.title ?? "Safari 網站封鎖"
             } else {
-                ruleTitle = "手動觸發警戒"
+                let decision = RuleEngine.evaluate(appID: targetApp.id, in: store.state)
+                if case .blocked(let reason, _) = decision {
+                    ruleTitle = reason.title
+                } else {
+                    ruleTitle = "手動觸發警戒"
+                }
             }
             AlarmCoordinator.shared.triggerBreach(app: targetApp, ruleTitle: ruleTitle)
 
         case "emergency":
-            let matchedID = appParam.flatMap { store.findApp(named: $0)?.id }
-            routeToSilentEmergencyPass(forAppID: matchedID)
+            if let siteParam, !siteParam.isEmpty {
+                let domain = BlockedWebsite.normalizeDomain(siteParam)
+                let matchedID = store.findApp(named: "網站：\(domain)")?.id
+                routeToSilentEmergencyPass(forAppID: matchedID)
+            } else {
+                let matchedID = appParam.flatMap { store.findApp(named: $0)?.id }
+                routeToSilentEmergencyPass(forAppID: matchedID)
+            }
+
+        case "synced":
+            store.markSafariSyncedNow()
 
         case "wizard":
             presentOnboardingWizard = true

@@ -47,6 +47,40 @@
 		<string>dcard</string>
 		<string>reddit</string>
 		<string>shortcuts</string>
+		<string>discord</string>
+		<string>twitch</string>
+		<string>bilibili</string>
+		<string>nflx</string>
+		<string>spotify</string>
+		<string>shopeetw</string>
+		<string>xhsdiscover</string>
+		<string>sinaweibo</string>
+		<string>pinterest</string>
+		<string>snapchat</string>
+		<string>tg</string>
+		<string>whatsapp</string>
+		<string>fb-messenger</string>
+		<string>googlechrome</string>
+		<string>microsoft-edge-https</string>
+		<string>brave</string>
+		<string>firefox</string>
+		<string>bahamut</string>
+		<string>jptt</string>
+		<string>moptt</string>
+		<string>pitt</string>
+		<string>steam</string>
+		<string>yuanshen</string>
+		<string>honkaistarrail</string>
+		<string>pokemongo</string>
+		<string>clashroyale</string>
+		<string>brawlstars</string>
+		<string>roblox</string>
+		<string>disneyplus</string>
+		<string>linkedin</string>
+		<string>plurk</string>
+		<string>zhihu</string>
+		<string>douyin</string>
+		<string>kakaotalk</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
@@ -57,10 +91,7 @@
 		<string>audio</string>
 	</array>
 	<key>UILaunchScreen</key>
-	<dict>
-		<key>UIColorName</key>
-		<string>AccentColor</string>
-	</dict>
+	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>

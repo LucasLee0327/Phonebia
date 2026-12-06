@@ -12,7 +12,6 @@ public struct BreachAlarmOverlayView: View {
     @State private var holdProgress: Double = 0.0
     @State private var isHolding: Bool = false
     @State private var slideOffset: CGFloat = 0.0
-    @State private var now: Date = Date()
 
     private let ticker = Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()
 
@@ -26,38 +25,41 @@ public struct BreachAlarmOverlayView: View {
         ZStack {
             themeBackground(settings.theme)
 
-            VStack(spacing: 18) {
+            VStack(spacing: 14) {
                 topStatusBar(theme: settings.theme)
 
-                Spacer(minLength: 4)
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        themeMainBody(settings: settings)
 
-                themeMainBody(settings: settings)
+                        OscilloscopeView(
+                            level: audio.currentMeterLevel,
+                            barCount: 30,
+                            color: oscilloscopeColor(for: settings.theme),
+                            active: coordinator.isAlarmSounding
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(settings.theme == .clinicalAudit ? 0.08 : 0.48))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
 
-                OscilloscopeView(
-                    level: audio.currentMeterLevel,
-                    barCount: 30,
-                    color: oscilloscopeColor(for: settings.theme),
-                    active: coordinator.isAlarmSounding
-                )
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color.black.opacity(settings.theme == .clinicalAudit ? 0.08 : 0.42))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                if coordinator.graceRemainingSeconds > 0.02 {
-                    HStack(spacing: 8) {
-                        Image(systemName: "waveform.badge.exclamationmark")
-                        Text(String(format: "手滑緩衝 %.1fs — 立即退回主畫面可免除聲響", coordinator.graceRemainingSeconds))
-                            .font(IndustrialTheme.mono(11, weight: .bold))
+                        if coordinator.graceRemainingSeconds > 0.02 {
+                            HStack(spacing: 8) {
+                                Image(systemName: "waveform.badge.exclamationmark")
+                                Text(String(format: "手滑緩衝 %.1fs — 立即退回主畫面可免除聲響", coordinator.graceRemainingSeconds))
+                                    .font(IndustrialTheme.mono(11, weight: .bold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Color.black.opacity(0.68))
+                            .clipShape(Capsule())
+                        }
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.black.opacity(0.68))
-                    .clipShape(Capsule())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
                 }
-
-                Spacer(minLength: 4)
+                .scrollBounceBehavior(.basedOnSize)
 
                 dismissSection(style: settings.dismissStyle, theme: settings.theme)
 
@@ -77,8 +79,7 @@ public struct BreachAlarmOverlayView: View {
             .padding(.vertical, 16)
         }
         .statusBarHidden(true)
-        .onReceive(ticker) { tick in
-            now = tick
+        .onReceive(ticker) { _ in
             if isHolding {
                 holdProgress = min(1.0, holdProgress + 0.05 / 2.0)
             }
@@ -190,6 +191,10 @@ public struct BreachAlarmOverlayView: View {
 
     private func resolveCustomMedia() -> CustomMediaItem? {
         let items = store.state.customMedia
+        if let sessionID = session.selectedMediaID,
+           let match = items.first(where: { $0.id == sessionID }) {
+            return match
+        }
         if let id = store.state.alarmSettings.selectedCustomMediaID,
            let match = items.first(where: { $0.id == id }) {
             return match
@@ -200,32 +205,47 @@ public struct BreachAlarmOverlayView: View {
     // MARK: - Top Status & Theme Body
 
     private func topStatusBar(theme: WarningTheme) -> some View {
-        let elapsed = max(0, Int(now.timeIntervalSince(session.startedAt)))
-        return HStack {
-            HStack(spacing: 8) {
-                StatusLED(color: theme == .clinicalAudit ? IndustrialTheme.alertCrimson : IndustrialTheme.signalOrange, pulsing: true, size: 9)
-                Text(theme == .surveillance ? "REC ● CAM-01" : "\(theme.shortCode) · INTERCEPT")
-                    .font(IndustrialTheme.mono(12, weight: .bold))
-                    .foregroundStyle(primaryInk(for: theme))
+        TimelineView(.periodic(from: session.startedAt, by: 1.0)) { timeline in
+            let elapsed = max(0, Int(timeline.date.timeIntervalSince(session.startedAt)))
+            HStack {
+                HStack(spacing: 8) {
+                    StatusLED(color: theme == .clinicalAudit ? IndustrialTheme.alertCrimson : IndustrialTheme.signalOrange, pulsing: true, size: 9)
+                    Text(theme == .surveillance ? "REC ● CAM-01" : "\(theme.shortCode) · INTERCEPT")
+                        .font(IndustrialTheme.mono(12, weight: .bold))
+                        .foregroundStyle(primaryInk(for: theme))
+                }
+                Spacer()
+                Text(String(format: "T+%02d:%02d", elapsed / 60, elapsed % 60))
+                    .font(IndustrialTheme.mono(14, weight: .bold))
+                    .foregroundStyle(theme == .clinicalAudit ? IndustrialTheme.alertCrimson : IndustrialTheme.signalOrange)
             }
-            Spacer()
-            Text(String(format: "T+%02d:%02d", elapsed / 60, elapsed % 60))
-                .font(IndustrialTheme.mono(14, weight: .bold))
-                .foregroundStyle(theme == .clinicalAudit ? IndustrialTheme.alertCrimson : IndustrialTheme.signalOrange)
+            .padding(.top, 12)
         }
-        .padding(.top, 12)
+    }
+
+    private func headlineFontSize(for text: String) -> CGFloat {
+        let count = text.count
+        if count <= 14 { return 28 }
+        if count <= 26 { return 23 }
+        if count <= 44 { return 19 }
+        if count <= 68 { return 17 }
+        return 15
     }
 
     private func themeMainBody(settings: AlarmSettings) -> some View {
         let theme = settings.theme
+        let targetPrefix = session.app.urlScheme.hasPrefix("https://") || session.app.urlScheme.hasPrefix("http://")
+            ? "目標網站"
+            : "目標 APP"
+
         return VStack(spacing: 14) {
             if theme != .customMedia {
                 ZStack {
                     Circle()
                         .fill(badgeBackground(for: theme))
-                        .frame(width: 80, height: 80)
+                        .frame(width: 76, height: 76)
                     Image(systemName: theme == .clinicalAudit ? "eye.trianglebadge.exclamationmark" : "exclamationmark.triangle.fill")
-                        .font(.system(size: 36, weight: .bold))
+                        .font(.system(size: 34, weight: .bold))
                         .foregroundStyle(theme == .clinicalAudit ? .white : IndustrialTheme.signalOrange)
                 }
             }
@@ -239,26 +259,46 @@ public struct BreachAlarmOverlayView: View {
                     .background(IndustrialTheme.signalOrange)
                     .clipShape(Capsule())
 
-                Text("目標 APP：\(session.app.name.uppercased())")
+                Text("\(targetPrefix)：\(session.app.name.uppercased())")
                     .font(IndustrialTheme.mono(12, weight: .bold))
                     .foregroundStyle(secondaryInk(for: theme))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Color.black.opacity(theme == .clinicalAudit ? 0.07 : 0.48))
+            .background(Color.black.opacity(theme == .clinicalAudit ? 0.07 : 0.54))
             .clipShape(Capsule())
 
-            Text(session.warningHeadline)
-                .font(IndustrialTheme.display(session.warningHeadline.count > 26 ? 21 : 27, weight: .black))
-                .foregroundStyle(primaryInk(for: theme))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8)
+            VStack(spacing: 12) {
+                Text(session.warningHeadline)
+                    .font(IndustrialTheme.display(headlineFontSize(for: session.warningHeadline), weight: .black))
+                    .foregroundStyle(primaryInk(for: theme))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(nil)
+                    .lineSpacing(4)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(2)
 
-            Text(settings.customSubheadline)
-                .font(.subheadline)
-                .foregroundStyle(secondaryInk(for: theme))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 10)
+                Text(settings.customSubheadline)
+                    .font(.subheadline)
+                    .foregroundStyle(secondaryInk(for: theme))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(nil)
+                    .lineSpacing(3)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+            }
+            .padding(theme == .customMedia ? 14 : 6)
+            .frame(maxWidth: .infinity)
+            .background(
+                theme == .customMedia
+                    ? AnyShapeStyle(Color.black.opacity(0.45))
+                    : AnyShapeStyle(Color.clear)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             HStack(spacing: 12) {
                 Label(session.ruleTitle, systemImage: "clock.badge.exclamationmark")

@@ -10,7 +10,7 @@ public struct AlarmStudioView: View {
     @State private var showVoiceRecorder: Bool = false
     @State private var showAudioImporter: Bool = false
     @State private var showMediaImporter: Bool = false
-    @State private var pickedPhotoItem: PhotosPickerItem?
+    @State private var pickedPhotoItems: [PhotosPickerItem] = []
 
     @State private var showExtremeWarning: Bool = false
     @State private var pendingExtremeTheme: WarningTheme?
@@ -65,10 +65,10 @@ public struct AlarmStudioView: View {
                     pendingExtremeSound = nil
                 }
             }
-            .onChange(of: pickedPhotoItem) { _, item in
-                guard let item else { return }
+            .onChange(of: pickedPhotoItems) { _, items in
+                guard !items.isEmpty else { return }
                 Task {
-                    await handlePickedPhotoItem(item)
+                    await handlePickedPhotoItems(items)
                 }
             }
             .onDisappear {
@@ -178,10 +178,10 @@ public struct AlarmStudioView: View {
     private var customMediaCard: some View {
         HardwareCard {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeaderTag("MEDIA", title: "自訂警告圖片 / 動態 GIF", trailing: "支援相簿與檔案")
+                SectionHeaderTag("MEDIA", title: "自訂警告圖片 / 動態 GIF", trailing: "支援多選與輪播")
 
                 HStack(spacing: 10) {
-                    PhotosPicker(selection: $pickedPhotoItem, matching: .images) {
+                    PhotosPicker(selection: $pickedPhotoItems, maxSelectionCount: 10, matching: .images) {
                         HStack(spacing: 6) {
                             Image(systemName: "photo.on.rectangle.angled")
                             Text("從相簿選擇照片 / GIF")
@@ -217,30 +217,115 @@ public struct AlarmStudioView: View {
                 }
 
                 if store.state.customMedia.isEmpty {
-                    Text("尚未上傳圖片或 GIF。上傳目標照片、提醒備忘或迷因動圖後，可在觸發時滿版顯示。")
+                    Text("尚未上傳圖片或 GIF。可一次選擇多張照片或動圖，觸發時單張固定或隨機輪播滿版呈現。")
                         .font(.caption)
                         .foregroundStyle(IndustrialTheme.inkSecondary)
                 } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Picker("播放模式", selection: Binding(
+                            get: { settings.customMediaShuffleEnabled },
+                            set: { enabled in
+                                HapticAlarmEngine.shared.playHardwareClick()
+                                updateSettings {
+                                    $0.customMediaShuffleEnabled = enabled
+                                    $0.theme = .customMedia
+                                    if enabled && $0.shuffledCustomMediaIDs.isEmpty {
+                                        $0.shuffledCustomMediaIDs = Set(store.state.customMedia.map(\.id))
+                                    }
+                                }
+                            }
+                        )) {
+                            Text("固定單張").tag(false)
+                            Text("多張隨機輪播").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+
+                        if settings.customMediaShuffleEnabled {
+                            let validSelectedCount = store.state.customMedia.filter {
+                                settings.shuffledCustomMediaIDs.contains($0.id)
+                            }.count
+                            HStack {
+                                Text("已勾選 \(validSelectedCount) / \(store.state.customMedia.count) 張隨機輪播")
+                                    .font(IndustrialTheme.mono(11, weight: .semibold))
+                                    .foregroundStyle(IndustrialTheme.silentCyan)
+                                Spacer()
+                                Button("全選") {
+                                    updateSettings {
+                                        $0.shuffledCustomMediaIDs = Set(store.state.customMedia.map(\.id))
+                                        $0.theme = .customMedia
+                                    }
+                                }
+                                .font(IndustrialTheme.mono(11, weight: .bold))
+                                .foregroundStyle(IndustrialTheme.signalOrange)
+
+                                Button("取消全選") {
+                                    updateSettings {
+                                        $0.shuffledCustomMediaIDs.removeAll()
+                                    }
+                                }
+                                .font(IndustrialTheme.mono(11, weight: .semibold))
+                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                            }
+                        } else {
+                            Text("點選縮圖即可指定固定顯示的背景圖片或 GIF。")
+                                .font(.caption2)
+                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                        }
+                    }
+
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(store.state.customMedia) { item in
-                                let isSelected = settings.theme == .customMedia && settings.selectedCustomMediaID == item.id
+                                let isSelectedSingle = !settings.customMediaShuffleEnabled
+                                    && settings.selectedCustomMediaID == item.id
+                                let isInShufflePool = settings.customMediaShuffleEnabled
+                                    && settings.shuffledCustomMediaIDs.contains(item.id)
+                                let isHighlighted = settings.theme == .customMedia && (isSelectedSingle || isInShufflePool)
+
                                 ZStack(alignment: .topTrailing) {
                                     Button {
                                         HapticAlarmEngine.shared.playHardwareClick()
                                         updateSettings {
-                                            $0.selectedCustomMediaID = item.id
                                             $0.theme = .customMedia
+                                            if $0.customMediaShuffleEnabled {
+                                                if $0.shuffledCustomMediaIDs.contains(item.id) {
+                                                    $0.shuffledCustomMediaIDs.remove(item.id)
+                                                } else {
+                                                    $0.shuffledCustomMediaIDs.insert(item.id)
+                                                }
+                                            } else {
+                                                $0.selectedCustomMediaID = item.id
+                                            }
                                         }
                                     } label: {
                                         VStack(alignment: .leading, spacing: 4) {
-                                            AnimatedMediaView(item: item)
-                                                .frame(width: 92, height: 112)
-                                                .clipShape(RoundedRectangle(cornerRadius: 9))
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 9)
-                                                        .strokeBorder(isSelected ? IndustrialTheme.signalOrange : IndustrialTheme.hairline, lineWidth: isSelected ? 2.5 : 1)
-                                                )
+                                            ZStack(alignment: .topLeading) {
+                                                AnimatedMediaView(item: item, maxPixelSize: 360)
+                                                    .frame(width: 96, height: 118)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 9)
+                                                            .strokeBorder(
+                                                                isHighlighted ? IndustrialTheme.signalOrange : IndustrialTheme.hairline,
+                                                                lineWidth: isHighlighted ? 2.5 : 1
+                                                            )
+                                                    )
+
+                                                if settings.customMediaShuffleEnabled {
+                                                    Image(systemName: isInShufflePool ? "checkmark.circle.fill" : "circle")
+                                                        .font(.subheadline.bold())
+                                                        .foregroundStyle(isInShufflePool ? IndustrialTheme.signalOrange : .white.opacity(0.85))
+                                                        .background(Circle().fill(Color.black.opacity(0.55)))
+                                                        .padding(5)
+                                                } else if isSelectedSingle {
+                                                    Image(systemName: "pin.circle.fill")
+                                                        .font(.subheadline.bold())
+                                                        .foregroundStyle(IndustrialTheme.signalOrange)
+                                                        .background(Circle().fill(Color.black.opacity(0.55)))
+                                                        .padding(5)
+                                                }
+                                            }
+
                                             HStack(spacing: 4) {
                                                 if item.isGIF {
                                                     Text("GIF")
@@ -252,7 +337,7 @@ public struct AlarmStudioView: View {
                                                     .foregroundStyle(IndustrialTheme.inkPrimary)
                                                     .lineLimit(1)
                                             }
-                                            .frame(width: 92, alignment: .leading)
+                                            .frame(width: 96, alignment: .leading)
                                         }
                                     }
                                     .buttonStyle(.plain)
@@ -276,15 +361,21 @@ public struct AlarmStudioView: View {
         .fileImporter(
             isPresented: $showMediaImporter,
             allowedContentTypes: [.image, .gif],
-            allowsMultipleSelection: false
+            allowsMultipleSelection: true
         ) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                do {
-                    let item = try CustomMediaManager.importMediaFile(from: url)
-                    store.addCustomMedia(item, selectImmediately: true)
+            if case .success(let urls) = result {
+                var importedAny = false
+                for url in urls {
+                    do {
+                        let item = try CustomMediaManager.importMediaFile(from: url)
+                        store.addCustomMedia(item, selectImmediately: !settings.customMediaShuffleEnabled)
+                        importedAny = true
+                    } catch {
+                        mediaErrorMessage = "圖片匯入失敗：\(error.localizedDescription)"
+                    }
+                }
+                if importedAny {
                     mediaErrorMessage = nil
-                } catch {
-                    mediaErrorMessage = "圖片匯入失敗：\(error.localizedDescription)"
                 }
             }
         }
@@ -757,17 +848,24 @@ public struct AlarmStudioView: View {
         )
     }
 
-    private func handlePickedPhotoItem(_ item: PhotosPickerItem) async {
-        do {
-            if let data = try await item.loadTransferable(type: Data.self) {
-                let saved = try CustomMediaManager.saveMediaData(data, suggestedName: "相簿圖片")
-                store.addCustomMedia(saved, selectImmediately: true)
-                mediaErrorMessage = nil
+    private func handlePickedPhotoItems(_ items: [PhotosPickerItem]) async {
+        var loadedAny = false
+        for (idx, item) in items.enumerated() {
+            do {
+                if let data = try await item.loadTransferable(type: Data.self) {
+                    let suffix = items.count > 1 ? " #\(idx + 1)" : ""
+                    let saved = try CustomMediaManager.saveMediaData(data, suggestedName: "相簿媒體\(suffix)")
+                    store.addCustomMedia(saved, selectImmediately: !settings.customMediaShuffleEnabled)
+                    loadedAny = true
+                }
+            } catch {
+                mediaErrorMessage = "無法載入選取的圖片：\(error.localizedDescription)"
             }
-        } catch {
-            mediaErrorMessage = "無法載入選取的圖片：\(error.localizedDescription)"
         }
-        pickedPhotoItem = nil
+        if loadedAny {
+            mediaErrorMessage = nil
+        }
+        pickedPhotoItems = []
     }
 
     private func themeNameShort(_ theme: WarningTheme) -> String {

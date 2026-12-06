@@ -4,6 +4,8 @@ public struct AddAppSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var store = PhonebiaStore.shared
 
+    @State private var searchText: String = ""
+    @State private var installedPresetIDs: Set<String> = []
     @State private var customName: String = ""
     @State private var customScheme: String = ""
     @State private var strictness: StrictnessLevel = .standard
@@ -13,47 +15,81 @@ public struct AddAppSheet: View {
     public var body: some View {
         NavigationStack {
             List {
-                Section("一鍵加入常見成癮 App") {
-                    ForEach(MonitoredAppPreset.catalog) { preset in
-                        let alreadyAdded = store.state.monitoredApps.contains {
-                            $0.name.lowercased() == preset.name.lowercased()
-                        }
-                        Button {
-                            guard !alreadyAdded else { return }
-                            HapticAlarmEngine.shared.playSuccessPulse()
-                            store.addMonitoredApp(preset.toMonitoredApp(strictness: strictness))
-                            dismiss()
-                        } label: {
+                if !filteredAddedApps.isEmpty {
+                    Section {
+                        ForEach(filteredAddedApps) { app in
                             HStack(spacing: 12) {
-                                Image(systemName: preset.symbolName)
-                                    .foregroundStyle(IndustrialTheme.color(fromHex: preset.accentHex))
-                                    .frame(width: 28)
+                                Button {
+                                    HapticAlarmEngine.shared.playHardwareClick()
+                                    store.deleteMonitoredApp(id: app.id)
+                                } label: {
+                                    Image(systemName: "minus.circle.fill")
+                                        .font(.title3)
+                                        .foregroundStyle(IndustrialTheme.alertCrimson)
+                                }
+                                .buttonStyle(.plain)
+
+                                Image(systemName: app.symbolName)
+                                    .foregroundStyle(IndustrialTheme.color(fromHex: app.accentHex))
+                                    .frame(width: 28, height: 28)
+                                    .background(IndustrialTheme.elevatedSurface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(preset.name)
+                                    Text(app.name)
                                         .font(IndustrialTheme.display(15, weight: .bold))
                                         .foregroundStyle(IndustrialTheme.inkPrimary)
-                                    Text("\(preset.category) · \(preset.urlScheme)")
+                                    Text(app.isEnabled ? "已加入封鎖 · \(app.strictness.displayName)" : "已加入清單（目前開關關閉）")
                                         .font(IndustrialTheme.mono(10))
-                                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                                        .foregroundStyle(app.isEnabled ? IndustrialTheme.safeEmerald : IndustrialTheme.inkSecondary)
                                 }
+
                                 Spacer()
-                                if alreadyAdded {
-                                    Text("已加入")
-                                        .font(IndustrialTheme.mono(11, weight: .bold))
-                                        .foregroundStyle(IndustrialTheme.safeEmerald)
-                                } else {
-                                    Image(systemName: "plus.circle.fill")
-                                        .foregroundStyle(IndustrialTheme.signalOrange)
-                                }
+
+                                Toggle("", isOn: Binding(
+                                    get: { app.isEnabled },
+                                    set: { _ in
+                                        HapticAlarmEngine.shared.playHardwareClick()
+                                        store.toggleAppEnabled(id: app.id)
+                                    }
+                                ))
+                                .labelsHidden()
+                                .tint(IndustrialTheme.signalOrange)
                             }
                         }
-                        .disabled(alreadyAdded)
+                    } header: {
+                        Text("已選取的受控 App（\(store.state.monitoredApps.count)）")
                     }
                 }
 
-                Section("自訂其他 App") {
-                    TextField("App 名稱（例如：Threads / 傳說對決）", text: $customName)
-                    TextField("URL Scheme（選填，例如：threads://）", text: $customScheme)
+                if !installedUnaddedPresets.isEmpty {
+                    Section {
+                        ForEach(installedUnaddedPresets) { preset in
+                            presetRow(preset)
+                        }
+                    } header: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "iphone.gen3")
+                            Text("本機偵測到已安裝的 App")
+                        }
+                    } footer: {
+                        Text("點綠色 + 即可直接加入封鎖清單，可連續多選。")
+                    }
+                }
+
+                if !otherUnaddedPresets.isEmpty {
+                    Section {
+                        ForEach(otherUnaddedPresets) { preset in
+                            presetRow(preset)
+                        }
+                    } header: {
+                        Text("選擇其他常見 App")
+                    }
+                }
+
+                Section("找不到想要的 App？手動輸入名稱") {
+                    TextField("App 名稱（例如：傳說對決 / 麥當勞）", text: $customName)
+                    TextField("URL Scheme（選填，例如：garena://）", text: $customScheme)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     Picker("嚴格度", selection: $strictness) {
@@ -62,27 +98,102 @@ public struct AddAppSheet: View {
                         }
                     }
 
-                    Button("加入自訂 App") {
+                    Button {
                         let trimmed = customName.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
+                        HapticAlarmEngine.shared.playSuccessPulse()
                         let app = MonitoredApp(
                             name: trimmed,
                             urlScheme: customScheme.trimmingCharacters(in: .whitespacesAndNewlines),
                             strictness: strictness
                         )
                         store.addMonitoredApp(app)
-                        dismiss()
+                        customName = ""
+                        customScheme = ""
+                    } label: {
+                        HStack {
+                            Image(systemName: "plus.circle.fill")
+                                .foregroundStyle(IndustrialTheme.safeEmerald)
+                            Text("加入自訂 App")
+                        }
                     }
                     .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .navigationTitle("新增受控 App")
+            .searchable(text: $searchText, prompt: "搜尋 App 名稱或分類")
+            .navigationTitle("選擇受控 App")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                        .font(IndustrialTheme.mono(13, weight: .bold))
                 }
             }
+            .task {
+                installedPresetIDs = InstalledAppScanner.scanInstalledPresetIDs()
+            }
         }
+    }
+
+    private func presetRow(_ preset: MonitoredAppPreset) -> some View {
+        Button {
+            HapticAlarmEngine.shared.playSuccessPulse()
+            store.addMonitoredApp(preset.toMonitoredApp(strictness: strictness))
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(IndustrialTheme.safeEmerald)
+
+                Image(systemName: preset.symbolName)
+                    .foregroundStyle(IndustrialTheme.color(fromHex: preset.accentHex))
+                    .frame(width: 28, height: 28)
+                    .background(IndustrialTheme.elevatedSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(preset.name)
+                        .font(IndustrialTheme.display(15, weight: .bold))
+                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                    Text(preset.category)
+                        .font(IndustrialTheme.mono(10))
+                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                }
+
+                Spacer()
+            }
+        }
+    }
+
+    private var normalizedQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var filteredAddedApps: [MonitoredApp] {
+        guard !normalizedQuery.isEmpty else { return store.state.monitoredApps }
+        return store.state.monitoredApps.filter {
+            $0.name.lowercased().contains(normalizedQuery)
+        }
+    }
+
+    private var unaddedPresets: [MonitoredAppPreset] {
+        MonitoredAppPreset.catalog.filter { preset in
+            let alreadyAdded = store.state.monitoredApps.contains {
+                MonitoredAppPreset.fuzzyMatchName(preset.name, against: $0)
+            }
+            guard !alreadyAdded else { return false }
+            guard !normalizedQuery.isEmpty else { return true }
+            return preset.name.lowercased().contains(normalizedQuery)
+                || preset.category.lowercased().contains(normalizedQuery)
+                || preset.aliases.contains { $0.lowercased().contains(normalizedQuery) }
+        }
+    }
+
+    private var installedUnaddedPresets: [MonitoredAppPreset] {
+        unaddedPresets.filter { installedPresetIDs.contains($0.id) }
+    }
+
+    private var otherUnaddedPresets: [MonitoredAppPreset] {
+        unaddedPresets.filter { !installedPresetIDs.contains($0.id) }
     }
 }

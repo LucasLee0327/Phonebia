@@ -11,6 +11,31 @@ public struct ActiveBreachSession: Identifiable, Hashable, Sendable {
     public let startedAt: Date
     public let isTestPreview: Bool
     public let graceWindowSeconds: Double
+    public let selectedMediaID: UUID?
+
+    public init(
+        id: UUID,
+        eventID: UUID?,
+        app: MonitoredApp,
+        ruleTitle: String,
+        warningHeadline: String,
+        warningBadge: String,
+        startedAt: Date,
+        isTestPreview: Bool,
+        graceWindowSeconds: Double,
+        selectedMediaID: UUID? = nil
+    ) {
+        self.id = id
+        self.eventID = eventID
+        self.app = app
+        self.ruleTitle = ruleTitle
+        self.warningHeadline = warningHeadline
+        self.warningBadge = warningBadge
+        self.startedAt = startedAt
+        self.isTestPreview = isTestPreview
+        self.graceWindowSeconds = graceWindowSeconds
+        self.selectedMediaID = selectedMediaID
+    }
 }
 
 public struct BreachAftermath: Identifiable, Hashable, Sendable {
@@ -32,6 +57,7 @@ public final class AlarmCoordinator {
 
     private var graceTimer: Timer?
     private var lastPickedHeadline: String?
+    private var lastPickedMediaID: UUID?
 
     private init() {}
 
@@ -45,6 +71,8 @@ public final class AlarmCoordinator {
 
         let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
         lastPickedHeadline = copy.headline
+        let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
+        lastPickedMediaID = pickedMedia?.id
 
         let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle)
         let session = ActiveBreachSession(
@@ -56,7 +84,8 @@ public final class AlarmCoordinator {
             warningBadge: copy.badge,
             startedAt: Date(),
             isTestPreview: false,
-            graceWindowSeconds: settings.graceWindowSeconds
+            graceWindowSeconds: settings.graceWindowSeconds,
+            selectedMediaID: pickedMedia?.id
         )
         beginSession(session, settings: settings)
     }
@@ -69,6 +98,8 @@ public final class AlarmCoordinator {
 
         let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
         lastPickedHeadline = copy.headline
+        let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
+        lastPickedMediaID = pickedMedia?.id
 
         let session = ActiveBreachSession(
             id: UUID(),
@@ -79,7 +110,8 @@ public final class AlarmCoordinator {
             warningBadge: copy.badge,
             startedAt: Date(),
             isTestPreview: true,
-            graceWindowSeconds: settings.graceWindowSeconds
+            graceWindowSeconds: settings.graceWindowSeconds,
+            selectedMediaID: pickedMedia?.id
         )
         beginSession(session, settings: settings)
     }

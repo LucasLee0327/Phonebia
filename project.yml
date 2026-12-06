@@ -30,8 +30,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.phonebia.app
         INFOPLIST_FILE: Phonebia/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGNING_ALLOWED: NO
@@ -40,8 +40,32 @@ targets:
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/Frameworks"
-    info:
-      path: Phonebia/Info.plist
+    dependencies:
+      - target: PhonebiaSafariExtension
+        embed: true
+        codeSign: false
+
+  PhonebiaSafariExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PhonebiaSafariExtension/SafariWebExtensionHandler.swift
+      - path: PhonebiaSafariExtension/Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: PhonebiaSafariExtension
+        PRODUCT_BUNDLE_IDENTIFIER: com.phonebia.app.safari-extension
+        INFOPLIST_FILE: PhonebiaSafariExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_IDENTITY: ""
 
   PhonebiaTests:
     type: bundle.unit-test

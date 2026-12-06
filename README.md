@@ -63,22 +63,26 @@
 
 ---
 
-## 附錄：零成本安裝到你的 iPhone 教學（免 Mac、免 $99 開發者帳號）
+## 附錄：零成本安裝與更新教學（免 Mac、免 $99 開發者帳號）
 
 ### 第一步：取得 `Phonebia-unsigned.ipa`
-1. 前往本專案的 GitHub 倉庫上方 **Actions** 分頁，點開最新的 **Build Unsigned IPA** 綠色成功紀錄。
-2. 滑到頁面最底部的 **Artifacts** 區塊，下載 **`Phonebia-unsigned-ipa`** 並解壓縮，即可得到 **`Phonebia-unsigned.ipa`**。
+1. 前往本專案的 GitHub 倉庫右側 **Releases**（或上方 **Actions** 分頁最新的 **Build Unsigned IPA**），下載 **`Phonebia-unsigned.ipa`**。
 
-### 第二步：用 Windows + SideStore 裝進 iPhone（只需接線一次）
-1. 在 Windows 電腦依照 [SideStore 官方安裝步驟](https://docs.sidestore.io/docs/installation/prerequisites) 將免費開源的 SideStore 裝到你的 iPhone（僅首次安裝需要接 USB 線），並開啟 iPhone「設定 > 隱私權與安全性 > 開發者模式」。
-2. 將 `Phonebia-unsigned.ipa` 存進 iPhone「檔案」App，開啟本機迴圈 VPN（`LocalDevVPN`），再打開 SideStore 點左上角 **`+`** 選取該 `.ipa` 即可完成簽章安裝。
-3. **7 天自動續簽免維護**：在 iPhone「捷徑」App →「自動化」新增「每 3 天凌晨 03:00」→ 依序加入「連線 LocalDevVPN」與「SideStore 的 Refresh All Apps」，以後憑證會自動續簽不過期。
+### 第二步：用 Windows + SideStore 安裝或保留資料更新
+1. 首次安裝：在 Windows 電腦依照 [SideStore 官方安裝步驟](https://docs.sidestore.io/docs/installation/prerequisites) 將免費開源的 SideStore 裝到你的 iPhone（僅首次安裝需要接 USB 線），並開啟 iPhone「設定 > 隱私權與安全性 > 開發者模式」。
+2. **重要（啟用 Safari 網站封鎖）**：將 `Phonebia-unsigned.ipa` 存進 iPhone「檔案」App，開啟本機迴圈 VPN（`LocalDevVPN`），在 SideStore 點左上角 **`+`** 安裝。若 SideStore 詢問是否移除 App Extensions，請選擇 **「保留（Keep App Extensions）」**，才會連同 `Phonebia 網站防線` Safari 延伸功能一起安裝。
+3. **版本更新免重設**：直接用 SideStore 安裝新版 `Phonebia-unsigned.ipa` 覆蓋原 App 即可（無需刪除舊版，所有錄音、GIF、排程與密碼設定都會保留）。
+4. **7 天自動續簽免維護**：在 iPhone「捷徑」App →「自動化」新增「每 3 天凌晨 03:00」→ 依序加入「連線 LocalDevVPN」與「SideStore 的 Refresh All Apps」，以後憑證會自動續簽不過期。
 
-### 第三步：設定 iOS「捷徑自動化」攔截（每個 App 約 30 秒）
-打開 Phonebia 右上角的 **「捷徑精靈」** 照著做即可：
+### 第三步：全機只需 1 條「iOS 通用捷徑自動化」（約 60 秒）
+不用再幫每個 App 重複建規則！打開 Phonebia 右上角 **「捷徑精靈」**，全機只需要建這 **1 條** 通用自動化：
 1. 打開 iPhone 內建 **「捷徑」** App → 底部 **「自動化」** → **`+`** → **「App」**。
-2. 選取目標（例如 **Facebook**）→ 勾選 **「已開啟」** → 務必選 **「立即執行」** → 下一步。
-3. **「新增空白自動化」** → 搜尋 **`Phonebia`** → 加入 **「檢查 Phonebia 是否應攔截 App」** 並指定該 App。
-4. 加入 **「如果 (If)」**：`如果 [檢查結果] 為 是` → 加入 **「啟動 Phonebia 警報攔截畫面」**；「否則」留空。
-   *(這樣在開放時段或緊急通行期間會 **0 閃爍直接打開**，只有在禁區時段才會立刻拉響提醒。)*
-5. **進階防偷關**：強烈建議同時為 iPhone 內建的 **「捷徑」** App 本身建立相同自動化，在深夜封鎖「捷徑」，避免自己半夜偷關規則。
+2. 在 App 清單中一次勾選所有想受控的 App（如 **Facebook、Instagram、Threads、YouTube**…）→ 勾選 **「已開啟」** → 務必選 **「立即執行」** → 下一步。
+3. **「新增空白自動化」** → 加入 **「取得目前的 App」**（iOS 18.2+ 內建）。
+4. 加入 **「檢查 Phonebia 是否應攔截 App」** → 將 **「目前開啟的 App 名稱」** 設為上一步的 **「目前的 App」**。
+5. 加入 **「如果 (If)」**：`如果 [檢查結果] 為 是` → 加入 **「啟動 Phonebia 警報攔截畫面」**（參數留空即可）；「否則」留空。
+   *(之後直接在 Phonebia 內開關任何 App 或排程就會立刻生效，無須再回捷徑設定！)*
+
+### 第四步：啟用特定網站封鎖（Safari 延伸功能）
+1. 前往 iPhone **「設定」→「App」→「Safari」→「延伸功能」** → 開啟 **「Phonebia 網站防線」** 並設為允許 **「所有網站」**。
+2. 在 Phonebia「規則」分頁新增想封鎖的網域（例如 `youtube.com`、`threads.net`），點擊 **「同步規則到 Safari 延伸功能」** 即可生效（也可在 Safari 網址列拼圖選單即時增減網站）。

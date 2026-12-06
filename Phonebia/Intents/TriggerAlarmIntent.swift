@@ -10,11 +10,11 @@ public struct TriggerAlarmIntent: AppIntent {
     )
     public static let openAppWhenRun: Bool = true
 
-    @Parameter(title: "觸發來源 App")
-    public var targetApp: MonitoredAppEntity?
-
-    @Parameter(title: "或輸入 App 名稱（選填）")
+    @Parameter(title: "觸發來源 App 名稱（選填，留空將自動抓最近偵測的 App）")
     public var appNameOverride: String?
+
+    @Parameter(title: "觸發來源 App（選填）")
+    public var targetApp: MonitoredAppEntity?
 
     public init() {}
 
@@ -24,9 +24,14 @@ public struct TriggerAlarmIntent: AppIntent {
         store.reloadFromDisk()
 
         let app: MonitoredApp
-        if let targetApp, let found = store.findApp(id: targetApp.id) {
+        if let name = appNameOverride,
+           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let found = store.findApp(named: name) {
             app = found
-        } else if let name = appNameOverride, let found = store.findApp(named: name) {
+        } else if let targetApp, let found = store.findApp(id: targetApp.id) {
+            app = found
+        } else if let lastDetected = store.state.lastDetectedAppName,
+                  let found = store.findApp(named: lastDetected) {
             app = found
         } else if let first = store.state.monitoredApps.first {
             app = first

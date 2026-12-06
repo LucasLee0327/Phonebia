@@ -248,6 +248,8 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
     public var customSoundShuffleEnabled: Bool
     public var customLoopPauseSeconds: Double
     public var selectedCustomMediaID: UUID?
+    public var customMediaShuffleEnabled: Bool
+    public var shuffledCustomMediaIDs: Set<UUID>
     public var extremeModeUnlocked: Bool
     public var enabledQuoteCategories: Set<WarningCopyCategory>
     public var customQuotes: [String]
@@ -273,6 +275,8 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         customSoundShuffleEnabled: Bool = false,
         customLoopPauseSeconds: Double = 1.2,
         selectedCustomMediaID: UUID? = nil,
+        customMediaShuffleEnabled: Bool = false,
+        shuffledCustomMediaIDs: Set<UUID> = [],
         extremeModeUnlocked: Bool = false,
         enabledQuoteCategories: Set<WarningCopyCategory> = [.calmReminder, .warning, .scientific],
         customQuotes: [String] = [],
@@ -294,6 +298,8 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.customSoundShuffleEnabled = customSoundShuffleEnabled
         self.customLoopPauseSeconds = max(0.0, min(5.0, customLoopPauseSeconds))
         self.selectedCustomMediaID = selectedCustomMediaID
+        self.customMediaShuffleEnabled = customMediaShuffleEnabled
+        self.shuffledCustomMediaIDs = shuffledCustomMediaIDs
         self.extremeModeUnlocked = extremeModeUnlocked
         self.enabledQuoteCategories = enabledQuoteCategories
         self.customQuotes = customQuotes
@@ -308,6 +314,56 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.dismissStyle = dismissStyle
         self.customHeadline = customHeadline
         self.customSubheadline = customSubheadline
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = AlarmSettings()
+        self.theme = try container.decodeIfPresent(WarningTheme.self, forKey: .theme) ?? defaults.theme
+        self.soundProfile = try container.decodeIfPresent(AlarmSoundProfile.self, forKey: .soundProfile) ?? defaults.soundProfile
+        self.selectedCustomSoundID = try container.decodeIfPresent(UUID.self, forKey: .selectedCustomSoundID)
+        self.customSoundShuffleEnabled = try container.decodeIfPresent(Bool.self, forKey: .customSoundShuffleEnabled) ?? defaults.customSoundShuffleEnabled
+        let rawPause = try container.decodeIfPresent(Double.self, forKey: .customLoopPauseSeconds) ?? defaults.customLoopPauseSeconds
+        self.customLoopPauseSeconds = max(0.0, min(5.0, rawPause))
+        self.selectedCustomMediaID = try container.decodeIfPresent(UUID.self, forKey: .selectedCustomMediaID)
+        self.customMediaShuffleEnabled = try container.decodeIfPresent(Bool.self, forKey: .customMediaShuffleEnabled) ?? defaults.customMediaShuffleEnabled
+        self.shuffledCustomMediaIDs = try container.decodeIfPresent(Set<UUID>.self, forKey: .shuffledCustomMediaIDs) ?? defaults.shuffledCustomMediaIDs
+        self.extremeModeUnlocked = try container.decodeIfPresent(Bool.self, forKey: .extremeModeUnlocked) ?? defaults.extremeModeUnlocked
+        self.enabledQuoteCategories = try container.decodeIfPresent(Set<WarningCopyCategory>.self, forKey: .enabledQuoteCategories) ?? defaults.enabledQuoteCategories
+        self.customQuotes = try container.decodeIfPresent([String].self, forKey: .customQuotes) ?? defaults.customQuotes
+        let rawVolume = try container.decodeIfPresent(Float.self, forKey: .alarmVolume) ?? defaults.alarmVolume
+        self.alarmVolume = max(0.1, min(1.0, rawVolume))
+        self.bypassSilentSwitch = try container.decodeIfPresent(Bool.self, forKey: .bypassSilentSwitch) ?? defaults.bypassSilentSwitch
+        self.boostSystemVolume = try container.decodeIfPresent(Bool.self, forKey: .boostSystemVolume) ?? defaults.boostSystemVolume
+        self.restoreOriginalVolumeOnDismiss = try container.decodeIfPresent(Bool.self, forKey: .restoreOriginalVolumeOnDismiss) ?? defaults.restoreOriginalVolumeOnDismiss
+        self.headphoneSafetyCap = try container.decodeIfPresent(Bool.self, forKey: .headphoneSafetyCap) ?? defaults.headphoneSafetyCap
+        self.hapticsEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? defaults.hapticsEnabled
+        let rawGrace = try container.decodeIfPresent(Double.self, forKey: .graceWindowSeconds) ?? defaults.graceWindowSeconds
+        self.graceWindowSeconds = max(0.0, min(3.0, rawGrace))
+        let rawRamp = try container.decodeIfPresent(Double.self, forKey: .rampUpSeconds) ?? defaults.rampUpSeconds
+        self.rampUpSeconds = max(0.0, min(5.0, rawRamp))
+        self.dismissStyle = try container.decodeIfPresent(DismissStyle.self, forKey: .dismissStyle) ?? defaults.dismissStyle
+        self.customHeadline = try container.decodeIfPresent(String.self, forKey: .customHeadline) ?? defaults.customHeadline
+        self.customSubheadline = try container.decodeIfPresent(String.self, forKey: .customSubheadline) ?? defaults.customSubheadline
+    }
+
+    public func pickCustomMedia(from items: [CustomMediaItem], avoiding previousID: UUID? = nil) -> CustomMediaItem? {
+        guard !items.isEmpty else { return nil }
+        if customMediaShuffleEnabled {
+            let selectedPool = items.filter { shuffledCustomMediaIDs.contains($0.id) }
+            let pool = selectedPool.isEmpty ? items : selectedPool
+            if let previousID, pool.count > 1 {
+                let filtered = pool.filter { $0.id != previousID }
+                if let chosen = filtered.randomElement() {
+                    return chosen
+                }
+            }
+            return pool.randomElement()
+        }
+        if let id = selectedCustomMediaID, let match = items.first(where: { $0.id == id }) {
+            return match
+        }
+        return items.first
     }
 
     public func pickWarningCopy(avoiding previous: String? = nil) -> (headline: String, badge: String) {

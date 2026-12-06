@@ -1,0 +1,342 @@
+(() => {
+  const STORAGE_KEY = "phonebia_state";
+  const SYNC_HASH_PREFIX = "#phonebia_sync=";
+  const HOST_ID = "phonebia-web-shield-root";
+  let lastTriggeredKey = "";
+  let lastTriggeredAt = 0;
+
+  function normalizeDomain(raw) {
+    let val = String(raw || "").trim().toLowerCase();
+    const schemeIdx = val.indexOf("://");
+    if (schemeIdx !== -1) val = val.slice(schemeIdx + 3);
+    val = val.split("/")[0].split("?")[0].split("#")[0].split(":")[0];
+    if (val.startsWith("www.")) val = val.slice(4);
+    return val.replace(/^\.+|\.+$/g, "");
+  }
+
+  function decodeBase64UrlUTF8(b64url) {
+    let b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4 !== 0) b64 += "=";
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+
+  function domainMatches(host, ruleDomain) {
+    const h = normalizeDomain(host);
+    const d = normalizeDomain(ruleDomain);
+    if (!h || !d) return false;
+    return h === d || h.endsWith("." + d);
+  }
+
+  function isScheduleActive(rule, date) {
+    if (!rule || !rule.isEnabled || !Array.isArray(rule.weekdays) || rule.weekdays.length === 0) {
+      return false;
+    }
+    const swiftWeekday = date.getDay() + 1;
+    const prevSwiftWeekday = swiftWeekday === 1 ? 7 : swiftWeekday - 1;
+    const currentMinute = date.getHours() * 60 + date.getMinutes();
+
+    if (rule.endMinute > rule.startMinute) {
+      return rule.weekdays.includes(swiftWeekday)
+        && currentMinute >= rule.startMinute
+        && currentMinute < rule.endMinute;
+    }
+    return (rule.weekdays.includes(swiftWeekday) && currentMinute >= rule.startMinute)
+      || (rule.weekdays.includes(prevSwiftWeekday) && currentMinute < rule.endMinute);
+  }
+
+  function hasActiveEmergencyPass(state, domain, nowEpoch) {
+    if (!Array.isArray(state.passes)) return false;
+    const normalized = normalizeDomain(domain);
+    const targetName = ("網站：" + normalized).toLowerCase();
+    return state.passes.some((pass) => {
+      if (!pass || pass.expiresAt <= nowEpoch) return false;
+      const t = String(pass.target || "").toLowerCase();
+      return t === targetName || t === normalized || t === "safari";
+    });
+  }
+
+  function evaluateBlock(state, host, now) {
+    if (!state || !Array.isArray(state.websites)) return null;
+    const matchedSite = state.websites.find((site) => site && site.isEnabled && domainMatches(host, site.domain));
+    if (!matchedSite) return null;
+
+    const nowEpoch = now.getTime() / 1000;
+    if (hasActiveEmergencyPass(state, matchedSite.domain, nowEpoch)) {
+      return null;
+    }
+
+    if (matchedSite.alwaysBlock) {
+      return { site: matchedSite, ruleTitle: "24H 全天候網站封鎖" };
+    }
+
+    if (state.quickLockEndsAt && state.quickLockEndsAt > nowEpoch) {
+      return { site: matchedSite, ruleTitle: "即時專注鎖定中" };
+    }
+
+    if (Array.isArray(state.schedules)) {
+      const activeRule = state.schedules.find((r) => isScheduleActive(r, now));
+      if (activeRule) {
+        return { site: matchedSite, ruleTitle: activeRule.title || "禁用時段攔截" };
+      }
+    }
+
+    return null;
+  }
+
+  function removeShieldOverlay() {
+    const existing = document.getElementById(HOST_ID);
+    if (existing) existing.remove();
+  }
+
+  function mountOverlay(htmlContent) {
+    const attach = () => {
+      const target = document.documentElement || document.body;
+      if (!target) {
+        requestAnimationFrame(attach);
+        return;
+      }
+      removeShieldOverlay();
+      const host = document.createElement("div");
+      host.id = HOST_ID;
+      host.style.cssText = "position:fixed;inset:0;z-index:2147483647;width:100vw;height:100vh;";
+      const shadow = host.attachShadow({ mode: "open" });
+      shadow.innerHTML = htmlContent;
+      target.appendChild(host);
+    };
+    attach();
+  }
+
+  function escapeHTML(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function showSyncConfirmation(payload) {
+    const enabledCount = Array.isArray(payload.websites)
+      ? payload.websites.filter((w) => w.isEnabled).length
+      : 0;
+    mountOverlay(`
+      <style>
+        :host { all: initial; }
+        .wrap {
+          box-sizing: border-box;
+          width: 100%; height: 100%;
+          background: #0D0E11; color: #F5F6F8;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+          display: flex; align-items: center; justify-content: center;
+          padding: 24px;
+        }
+        .card {
+          width: 100%; max-width: 400px;
+          background: #17191E;
+          border: 1px solid rgba(36, 209, 134, 0.55);
+          border-radius: 18px;
+          padding: 24px;
+          text-align: center;
+        }
+        .tag {
+          display: inline-block;
+          font-size: 11px; font-weight: 700; letter-spacing: 1.2px;
+          color: #24D186; background: rgba(36, 209, 134, 0.14);
+          padding: 4px 10px; border-radius: 999px; margin-bottom: 14px;
+        }
+        h1 { font-size: 22px; margin: 0 0 10px; line-height: 1.35; }
+        p { font-size: 14px; color: #A1A6B3; margin: 0 0 20px; line-height: 1.5; }
+        .btn {
+          display: block; width: 100%; box-sizing: border-box;
+          padding: 14px 18px; border-radius: 12px;
+          background: #24D186; color: #0D0E11;
+          font-weight: 800; font-size: 15px; text-decoration: none;
+        }
+      </style>
+      <div class="wrap">
+        <div class="card">
+          <div class="tag">SAFARI SYNC COMPLETE</div>
+          <h1>Phonebia 網站規則同步成功</h1>
+          <p>已寫入 ${enabledCount} 個啟用中的封鎖網域與最新排程設定。現在您可以返回 Phonebia。</p>
+          <a class="btn" href="phonebia://synced">返回 Phonebia</a>
+        </div>
+      </div>
+    `);
+  }
+
+  function showBlockedScreen(state, match) {
+    try {
+      window.stop();
+    } catch (_) {}
+
+    const domain = normalizeDomain(match.site.domain);
+    const quotes = Array.isArray(state.quotes) && state.quotes.length > 0
+      ? state.quotes
+      : ["非開放時段，請先放下手機"];
+    const quote = quotes[Math.floor(Math.random() * quotes.length)];
+    const alarmURL = "phonebia://alarm?site=" + encodeURIComponent(domain);
+    const emergencyURL = "phonebia://emergency?site=" + encodeURIComponent(domain);
+
+    mountOverlay(`
+      <style>
+        :host { all: initial; }
+        .wrap {
+          box-sizing: border-box;
+          width: 100%; height: 100%;
+          background: radial-gradient(circle at top, rgba(255,59,29,0.28), #0D0E11 65%);
+          color: #F5F6F8;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+          display: flex; flex-direction: column; justify-content: space-between;
+          padding: 44px 22px 34px;
+          overflow-y: auto;
+        }
+        .top {
+          display: flex; justify-content: space-between; align-items: center;
+          font-family: ui-monospace, SFMono-Regular, monospace;
+          font-size: 12px; font-weight: 700; color: #FF3B1D;
+        }
+        .mid {
+          text-align: center; max-width: 420px; margin: auto;
+        }
+        .pill {
+          display: inline-block;
+          background: rgba(255, 59, 29, 0.16);
+          border: 1px solid rgba(255, 59, 29, 0.45);
+          color: #FF6B4A;
+          padding: 6px 12px; border-radius: 999px;
+          font-size: 12px; font-weight: 700; margin-bottom: 18px;
+        }
+        h1 {
+          font-size: 22px; line-height: 1.45; margin: 0 0 14px; font-weight: 900;
+        }
+        .sub {
+          font-size: 14px; color: #A1A6B3; line-height: 1.55; margin: 0 0 18px;
+        }
+        .rule {
+          font-family: ui-monospace, SFMono-Regular, monospace;
+          font-size: 12px; color: #FFB020;
+        }
+        .actions {
+          width: 100%; max-width: 420px; margin: 16px auto 0;
+          display: flex; flex-direction: column; gap: 10px;
+        }
+        .btn-primary {
+          display: block; text-align: center; text-decoration: none;
+          background: #FF3B1D; color: #FFFFFF;
+          font-weight: 800; font-size: 15px;
+          padding: 15px 18px; border-radius: 12px;
+        }
+        .btn-secondary {
+          display: block; text-align: center; text-decoration: none;
+          background: #1C1F26; color: #00D2FF;
+          font-weight: 700; font-size: 13px;
+          padding: 12px 16px; border-radius: 12px;
+          border: 1px solid rgba(0, 210, 255, 0.3);
+        }
+      </style>
+      <div class="wrap">
+        <div class="top">
+          <span>● WEB-SHIELD · INTERCEPT</span>
+          <span>${escapeHTML(domain.toUpperCase())}</span>
+        </div>
+        <div class="mid">
+          <div class="pill">已攔截封鎖網站：${escapeHTML(match.site.displayName || domain)}</div>
+          <h1>${escapeHTML(quote)}</h1>
+          <p class="sub">Phonebia 網站防線已擋下此頁面。請直接關閉分頁，把專注力留給更重要的事。</p>
+          <div class="rule">觸發規則：${escapeHTML(match.ruleTitle)}</div>
+        </div>
+        <div class="actions">
+          <a class="btn-primary" href="${alarmURL}">開啟 Phonebia 警報畫面</a>
+          <a class="btn-secondary" href="${emergencyURL}">真的有急事？申請無聲緊急通行 →</a>
+        </div>
+      </div>
+    `);
+
+    if (state.autoTriggerAlarm) {
+      const nowMs = Date.now();
+      if (lastTriggeredKey !== domain || nowMs - lastTriggeredAt > 12000) {
+        lastTriggeredKey = domain;
+        lastTriggeredAt = nowMs;
+        setTimeout(() => {
+          try {
+            window.location.href = alarmURL;
+          } catch (_) {}
+        }, 120);
+      }
+    }
+  }
+
+  async function handleSyncIfPresent() {
+    const hash = window.location.hash || "";
+    if (!hash.startsWith(SYNC_HASH_PREFIX)) return false;
+
+    const encoded = hash.slice(SYNC_HASH_PREFIX.length);
+    if (!encoded) return false;
+
+    try {
+      const jsonString = decodeBase64UrlUTF8(encoded);
+      const payload = JSON.parse(jsonString);
+      if (payload && typeof payload === "object") {
+        await browser.storage.local.set({ [STORAGE_KEY]: payload });
+        showSyncConfirmation(payload);
+        try {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        } catch (_) {}
+        return true;
+      }
+    } catch (err) {
+      console.warn("Phonebia sync parse error:", err);
+    }
+    return false;
+  }
+
+  async function evaluateCurrentPage() {
+    const didSync = await handleSyncIfPresent();
+    if (didSync) return;
+
+    const host = window.location.hostname || "";
+    if (!host) return;
+
+    try {
+      const stored = await browser.storage.local.get(STORAGE_KEY);
+      const state = stored && stored[STORAGE_KEY];
+      if (!state) {
+        removeShieldOverlay();
+        return;
+      }
+      const match = evaluateBlock(state, host, new Date());
+      if (match) {
+        showBlockedScreen(state, match);
+      } else {
+        removeShieldOverlay();
+      }
+    } catch (err) {
+      console.warn("Phonebia evaluate error:", err);
+    }
+  }
+
+  evaluateCurrentPage();
+
+  const origPushState = history.pushState;
+  history.pushState = function (...args) {
+    const ret = origPushState.apply(this, args);
+    evaluateCurrentPage();
+    return ret;
+  };
+  const origReplaceState = history.replaceState;
+  history.replaceState = function (...args) {
+    const ret = origReplaceState.apply(this, args);
+    evaluateCurrentPage();
+    return ret;
+  };
+  window.addEventListener("popstate", evaluateCurrentPage);
+  window.addEventListener("hashchange", evaluateCurrentPage);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) evaluateCurrentPage();
+  });
+  setInterval(evaluateCurrentPage, 1500);
+})();

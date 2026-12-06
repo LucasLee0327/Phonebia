@@ -2,8 +2,17 @@ import Foundation
 import ImageIO
 import UIKit
 
+public struct DecodedGIFData {
+    public let frames: [CGImage]
+    public let frameDurations: [Double]
+    public let totalDuration: Double
+    public let firstImage: UIImage
+}
+
 @MainActor
 public enum CustomMediaManager {
+    private static var gifCache: [String: DecodedGIFData] = [:]
+
     public static func customMediaDirectory() -> URL {
         let fm = FileManager.default
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -22,6 +31,8 @@ public enum CustomMediaManager {
     }
 
     public static func deleteFile(for item: CustomMediaItem) {
+        let prefix = "\(item.id.uuidString)_"
+        gifCache = gifCache.filter { !$0.key.hasPrefix(prefix) }
         try? FileManager.default.removeItem(at: fileURL(for: item))
     }
 
@@ -77,35 +88,72 @@ public enum CustomMediaManager {
         )
     }
 
-    public static func loadAnimatedUIImage(for item: CustomMediaItem) -> UIImage? {
+    /// Loads upright static CGImage (respecting EXIF orientation) or decoded GIF frames with bounded pixel size.
+    public static func loadGIFData(for item: CustomMediaItem, maxPixelSize: Int = 1280) -> DecodedGIFData? {
+        let cacheKey = "\(item.id.uuidString)_\(maxPixelSize)"
+        if let cached = gifCache[cacheKey] {
+            return cached
+        }
+
         let url = fileURL(for: item)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-
-        if !item.isGIF {
-            return UIImage(data: data)
+        guard let data = try? Data(contentsOf: url),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
         }
 
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
-            return UIImage(data: data)
-        }
         let count = CGImageSourceGetCount(source)
-        if count <= 1 {
-            return UIImage(data: data)
-        }
+        guard count > 0 else { return nil }
 
-        var frames: [UIImage] = []
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(64, maxPixelSize),
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+
+        var frames: [CGImage] = []
+        var durations: [Double] = []
         var totalDuration: Double = 0.0
         frames.reserveCapacity(count)
+        durations.reserveCapacity(count)
 
-        for idx in 0..<count {
-            guard let cgImage = CGImageSourceCreateImageAtIndex(source, idx, nil) else { continue }
-            let frameDuration = gifFrameDuration(source: source, index: idx)
+        let effectiveCount = (item.isGIF || count > 1) ? count : 1
+        for idx in 0..<effectiveCount {
+            let cgImage = CGImageSourceCreateThumbnailAtIndex(source, idx, thumbOptions as CFDictionary)
+                ?? CGImageSourceCreateImageAtIndex(source, idx, nil)
+            guard let cgImage else { continue }
+            let frameDuration = effectiveCount > 1 ? gifFrameDuration(source: source, index: idx) : 0.1
+            frames.append(cgImage)
+            durations.append(frameDuration)
             totalDuration += frameDuration
-            frames.append(UIImage(cgImage: cgImage))
         }
 
-        guard !frames.isEmpty else { return UIImage(data: data) }
-        return UIImage.animatedImage(with: frames, duration: max(0.2, totalDuration))
+        guard let firstFrame = frames.first else { return nil }
+        let decoded = DecodedGIFData(
+            frames: frames,
+            frameDurations: durations,
+            totalDuration: max(0.1, totalDuration),
+            firstImage: UIImage(cgImage: firstFrame)
+        )
+
+        if gifCache.count > 24 {
+            gifCache.removeAll()
+        }
+        gifCache[cacheKey] = decoded
+        return decoded
+    }
+
+    public static func loadAnimatedUIImage(for item: CustomMediaItem) -> UIImage? {
+        guard let decoded = loadGIFData(for: item, maxPixelSize: 1280) else {
+            let url = fileURL(for: item)
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return UIImage(data: data)
+        }
+        if decoded.frames.count <= 1 {
+            return decoded.firstImage
+        }
+        let uiFrames = decoded.frames.map { UIImage(cgImage: $0) }
+        return UIImage.animatedImage(with: uiFrames, duration: max(0.2, decoded.totalDuration))
     }
 
     private static func isGIFData(_ data: Data) -> Bool {

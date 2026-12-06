@@ -107,7 +107,11 @@ public struct MonitorDashboardView: View {
                 HStack(spacing: 12) {
                     metricPill(label: "今日擊退", value: "\(todayBlocked)", accent: IndustrialTheme.signalOrange)
                     metricPill(label: "連續紀律", value: "\(streak) 天", accent: IndustrialTheme.safeEmerald)
-                    metricPill(label: "監控 App", value: "\(store.state.monitoredApps.filter(\.isEnabled).count)", accent: IndustrialTheme.inkPrimary)
+                    metricPill(
+                        label: "App / 網站",
+                        value: "\(store.state.monitoredApps.filter(\.isEnabled).count) / \(store.state.blockedWebsites.filter(\.isEnabled).count)",
+                        accent: IndustrialTheme.inkPrimary
+                    )
                 }
             }
         }
@@ -281,8 +285,9 @@ public struct MonitorDashboardView: View {
                     router.presentOnboardingWizard = true
                 } label: {
                     HStack {
-                        Image(systemName: "gearshape.2.fill")
-                        Text("設定 iOS「捷徑自動化」攔截綁定")
+                        Image(systemName: store.hasAnyShortcutSetup ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(store.hasAnyShortcutSetup ? IndustrialTheme.safeEmerald : IndustrialTheme.cautionAmber)
+                        Text(store.hasAnyShortcutSetup ? "已連動 1 條通用捷徑 · 查看設定與紀錄" : "尚未連動捷徑：點此 60 秒完成唯一 1 條設定")
                         Spacer()
                         Image(systemName: "chevron.right")
                     }
@@ -330,9 +335,12 @@ public struct MonitorDashboardView: View {
 
     private func statusLabel(for decision: AccessDecision, app: MonitoredApp) -> String {
         if !app.isEnabled { return "已手動停用監控" }
+        if !store.hasAnyShortcutSetup && !app.shortcutConfigured {
+            return "開關已開，但尚未連動通用捷徑（點下方設定）"
+        }
         switch decision {
         case .blocked(let reason, _):
-            return "封鎖中 · \(reason.title)"
+            return "封鎖生效中 · \(reason.title)"
         case .allowed(let reason):
             switch reason {
             case .emergencyPass(let pass):
