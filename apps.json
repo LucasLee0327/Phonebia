@@ -1,0 +1,39 @@
+{
+  "name": "Phonebia",
+  "identifier": "com.phonebia.sidestore.source",
+  "subtitle": "iPhone 行為介入與專注防線",
+  "description": "Phonebia 官方自動更新源（由 GitHub Actions 自動打包與同步）。",
+  "tintColor": "#FF4D1C",
+  "sourceURL": "https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/apps.json",
+  "iconURL": "https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "news": [],
+  "apps": [
+    {
+      "name": "Phonebia",
+      "bundleIdentifier": "com.phonebia.app",
+      "developerName": "LucasLee0327",
+      "subtitle": "打破大拇指的無意識反射，把滑手機的衝動瞬間打斷",
+      "localizedDescription": "Phonebia 是一款專為 iPhone 打造的行為介入與專注防線 App。支援全域通話自動放行、通行證嚴格到期警報守衛、自訂錄音輪播、GIF 警示圖與 Safari 網站封鎖。",
+      "category": "utilities",
+      "tintColor": "#FF4D1C",
+      "versions": [
+        {
+          "version": "1.2.0",
+          "buildVersion": "9",
+          "date": "2026-12-13",
+          "localizedDescription": "fix: avoid await inside && autoclosure in TriggerAlarmIntent",
+          "downloadURL": "https://github.com/LucasLee0327/Phonebia/releases/download/v1.2.0-b9/Phonebia-unsigned.ipa",
+          "size": 966993,
+          "minOSVersion": "18.0"
+        }
+      ],
+      "iconURL": "https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "Phonebia 需要麥克風權限，讓您直接在 App 內錄製專屬的自訂語音提醒音（錄音僅儲存在本機裝置中）。"
+        }
+      }
+    }
+  ]
+}
