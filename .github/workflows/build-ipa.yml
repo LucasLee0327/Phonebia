@@ -14,6 +14,7 @@ on:
 jobs:
   build-and-package:
     name: Test, Archive & Package Phonebia.ipa
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: macos-latest
 
     steps:
@@ -35,6 +36,35 @@ jobs:
 
       - name: Generate Xcode Project
         run: xcodegen generate
+
+      - name: Compute Version & Build Metadata
+        id: meta
+        run: |
+          VERSION=$(python3 -c "
+          import re
+          text = open('project.yml', encoding='utf-8').read()
+          m = re.search(r'MARKETING_VERSION:\s*\"([^\"]+)\"', text)
+          print(m.group(1) if m else '1.0.0')
+          ")
+          BASE_BUILD=$(python3 -c "
+          import re
+          text = open('project.yml', encoding='utf-8').read()
+          m = re.search(r'CURRENT_PROJECT_VERSION:\s*\"([^\"]+)\"', text)
+          print(int(m.group(1)) if m else 1)
+          ")
+          RUN_NUM=${{ github.run_number }}
+          BUILD_VERSION=$(( BASE_BUILD > RUN_NUM ? BASE_BUILD : RUN_NUM ))
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          else
+            RELEASE_TAG="v${VERSION}-b${BUILD_VERSION}"
+          fi
+          RELEASE_DATE=$(date -u +%Y-%m-%d)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "date=$RELEASE_DATE" >> "$GITHUB_OUTPUT"
+          echo "Computed version=$VERSION build=$BUILD_VERSION tag=$RELEASE_TAG"
 
       - name: Run Unit Tests on iOS Simulator
         run: |
@@ -68,6 +98,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -archivePath build/Phonebia.xcarchive \
+            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.build }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_IDENTITY="" \
@@ -97,8 +128,94 @@ jobs:
           path: build/Phonebia-unsigned.ipa
           retention-days: 90
 
-      - name: Publish GitHub Release on Tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: build/Phonebia-unsigned.ipa
+      - name: Publish Release & Update SideStore Source (apps.json)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES_REPO_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          RELEASES_REPO: ${{ vars.RELEASES_REPO }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_DATE: ${{ steps.meta.outputs.date }}
+        run: |
+          set -euo pipefail
+          IPA_PATH="build/Phonebia-unsigned.ipa"
+          IPA_SIZE=$(stat -f%z "$IPA_PATH")
+          NOTES=$(git log -1 --pretty=%B | head -n 5)
+
+          if [ -n "$RELEASES_REPO_TOKEN" ]; then
+            TARGET_REPO="${RELEASES_REPO:-${GITHUB_REPOSITORY_OWNER}/Phonebia-releases}"
+            export GH_TOKEN="$RELEASES_REPO_TOKEN"
+            if gh release view "$RELEASE_TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+              gh release upload "$RELEASE_TAG" "$IPA_PATH" --repo "$TARGET_REPO" --clobber
+            else
+              gh release create "$RELEASE_TAG" "$IPA_PATH" \
+                --repo "$TARGET_REPO" \
+                --title "Phonebia $RELEASE_TAG" \
+                --notes "$NOTES"
+            fi
+
+            rm -rf build/releases_repo
+            git clone "https://x-access-token:${RELEASES_REPO_TOKEN}@github.com/${TARGET_REPO}.git" build/releases_repo
+            cp Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png build/releases_repo/icon.png
+
+            DOWNLOAD_URL="https://github.com/${TARGET_REPO}/releases/download/${RELEASE_TAG}/Phonebia-unsigned.ipa"
+            SOURCE_URL="https://raw.githubusercontent.com/${TARGET_REPO}/main/apps.json"
+            ICON_URL="https://raw.githubusercontent.com/${TARGET_REPO}/main/icon.png"
+
+            python3 scripts/update_sidestore_source.py \
+              --source-json build/releases_repo/apps.json \
+              --version "$VERSION" \
+              --build "$BUILD" \
+              --date "$RELEASE_DATE" \
+              --download-url "$DOWNLOAD_URL" \
+              --size "$IPA_SIZE" \
+              --description "$NOTES" \
+              --source-url "$SOURCE_URL" \
+              --icon-url "$ICON_URL"
+
+            cd build/releases_repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add apps.json icon.png
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(source): update apps.json for ${RELEASE_TAG}"
+              git push origin HEAD:main
+            fi
+          else
+            if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$RELEASE_TAG" "$IPA_PATH" --repo "$GITHUB_REPOSITORY" --clobber
+            else
+              gh release create "$RELEASE_TAG" "$IPA_PATH" \
+                --repo "$GITHUB_REPOSITORY" \
+                --title "Phonebia $RELEASE_TAG" \
+                --notes "$NOTES"
+            fi
+
+            if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+              DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/Phonebia-unsigned.ipa"
+              SOURCE_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/apps.json"
+              ICON_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+
+              python3 scripts/update_sidestore_source.py \
+                --source-json apps.json \
+                --version "$VERSION" \
+                --build "$BUILD" \
+                --date "$RELEASE_DATE" \
+                --download-url "$DOWNLOAD_URL" \
+                --size "$IPA_SIZE" \
+                --description "$NOTES" \
+                --source-url "$SOURCE_URL" \
+                --icon-url "$ICON_URL"
+
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add apps.json
+              if ! git diff --cached --quiet; then
+                git commit -m "chore(source): update apps.json for ${RELEASE_TAG} [skip ci]"
+                git pull --rebase origin main
+                git push origin HEAD:main
+              fi
+            fi
+          fi

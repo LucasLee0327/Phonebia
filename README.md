@@ -63,25 +63,32 @@
 
 ---
 
-## 附錄：零成本安裝與更新教學（免 Mac、免 $99 開發者帳號）
+## 附錄：零成本安裝與自動更新教學（免 Mac、免 $99 開發者帳號）
 
-### 第一步：取得 `Phonebia-unsigned.ipa`
-1. 前往本專案的 GitHub 倉庫右側 **Releases**（或上方 **Actions** 分頁最新的 **Build Unsigned IPA**），下載 **`Phonebia-unsigned.ipa`**。
+### 第一步：用 SideStore 自訂源一鍵安裝與更新（告別每週找網路與手動下載 IPA）
+1. **首次安裝**：在 Windows 電腦依照 [SideStore 官方安裝步驟](https://docs.sidestore.io/docs/installation/prerequisites) 將免費開源的 SideStore 裝到你的 iPhone（僅首次安裝需要接 USB 線），並開啟 iPhone「設定 > 隱私權與安全性 > 開發者模式」。
+2. **訂閱自動更新源 (`apps.json`)**：
+   - 若本專案設為 **Public**，打開 SideStore → **Sources** → 右上角 **`+`**，貼上：
+     `https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/apps.json`
+   - 若本專案保持 **Private**（推薦建立一個只放編譯產物的公開倉庫 `LucasLee0327/Phonebia-releases`，並在 `Phonebia` Settings → Secrets 加入具該公開倉庫寫入權限的 `RELEASES_REPO_TOKEN`），則在 SideStore 貼上：
+     `https://raw.githubusercontent.com/LucasLee0327/Phonebia-releases/main/apps.json`
+3. **未來改版免下載 IPA**：每次我們 push 新版到 `main`，GitHub Actions 會自動編譯測試、打包 `Phonebia-unsigned.ipa` 並更新 `apps.json`；你只要在 SideStore 點「**更新**」即可保留所有錄音、GIF、排程與密碼直接覆蓋安裝（若詢問是否保留 App Extensions，請選 **「保留（Keep App Extensions）」**）。
+4. **7 天全自動背景續簽免維護**：在 iPhone「捷徑」App →「自動化」新增「每天凌晨 03:00」（可設僅在連接家中 Wi-Fi 或充電時）→ 依序加入「連線 `LocalDevVPN`」→「SideStore 的 `Refresh All Apps`」，憑證會全自動續簽不過期。
 
-### 第二步：用 Windows + SideStore 安裝或保留資料更新
-1. 首次安裝：在 Windows 電腦依照 [SideStore 官方安裝步驟](https://docs.sidestore.io/docs/installation/prerequisites) 將免費開源的 SideStore 裝到你的 iPhone（僅首次安裝需要接 USB 線），並開啟 iPhone「設定 > 隱私權與安全性 > 開發者模式」。
-2. **重要（啟用 Safari 網站封鎖）**：將 `Phonebia-unsigned.ipa` 存進 iPhone「檔案」App，開啟本機迴圈 VPN（`LocalDevVPN`），在 SideStore 點左上角 **`+`** 安裝。若 SideStore 詢問是否移除 App Extensions，請選擇 **「保留（Keep App Extensions）」**，才會連同 `Phonebia 網站防線` Safari 延伸功能一起安裝。
-3. **版本更新免重設**：直接用 SideStore 安裝新版 `Phonebia-unsigned.ipa` 覆蓋原 App 即可（無需刪除舊版，所有錄音、GIF、排程與密碼設定都會保留）。
-4. **7 天自動續簽免維護**：在 iPhone「捷徑」App →「自動化」新增「每 3 天凌晨 03:00」→ 依序加入「連線 LocalDevVPN」與「SideStore 的 Refresh All Apps」，以後憑證會自動續簽不過期。
-
-### 第三步：全機只需 1 條「iOS 通用捷徑自動化」（約 60 秒）
+### 第二步：全機只需 1 條「iOS 通用捷徑自動化」（約 60 秒）
 不用再幫每個 App 重複建規則！打開 Phonebia 右上角 **「捷徑精靈」**，全機只需要建這 **1 條** 通用自動化：
 1. 打開 iPhone 內建 **「捷徑」** App → 底部 **「自動化」** → **`+`** → **「App」**。
-2. 在 App 清單中一次勾選所有想受控的 App（如 **Facebook、Instagram、Threads、YouTube**…）→ 勾選 **「已開啟」** → 務必選 **「立即執行」** → 下一步。
+2. 在 App 清單中一次勾選所有想受控的 App（如 **Facebook、Instagram、Threads、YouTube、LINE、Messenger**…）→ 勾選 **「已開啟」** → 務必選 **「立即執行」** → 下一步。
 3. **「新增空白自動化」** → 加入 **「取得目前的 App」**（iOS 18.2+ 內建）。
 4. 加入 **「檢查 Phonebia 是否應攔截 App」** → 將 **「目前開啟的 App 名稱」** 設為上一步的 **「目前的 App」**。
 5. 加入 **「如果 (If)」**：`如果 [檢查結果] 為 是` → 加入 **「啟動 Phonebia 警報攔截畫面」**（參數留空即可）；「否則」留空。
    *(之後直接在 Phonebia 內開關任何 App 或排程就會立刻生效，無須再回捷徑設定！)*
+
+### 第三步：通話自動放行 × 通行證嚴格到期執行
+- **所有通話 App 不誤攔**：透過系統 CallKit 與語音通話路由偵測，任何通話 App（電話、FaceTime、LINE、Messenger、WhatsApp、Discord 等）在來電響鈴或通話中都會自動放行，不會打斷電話（請維持 LINE「設定 → 通話 → 整合 iPhone 通話功能」開啟）。
+- **通行證時間一到絕不放水**：
+  - 預設開啟 **「背景到期警報守衛」**：通行期間 Phonebia 於背景靜默待命，倒數歸零的瞬間立刻打斷目標 App 的影音並拉響警報，直到你切回 Phonebia 關閉。
+  - 可於 Phonebia「捷徑精靈」依需求加建兩條強化自動化：**「App 已關閉 → 通知 Phonebia 已離開受控 App」**（提早退出不誤響），以及 **「專注模式連動 → 取得 Phonebia 通行證到期時間」**（時間一到物理強制拉回 Phonebia）。
 
 ### 第四步：啟用特定網站封鎖（Safari 延伸功能）
 1. 前往 iPhone **「設定」→「App」→「Safari」→「延伸功能」** → 開啟 **「Phonebia 網站防線」** 並設為允許 **「所有網站」**。
