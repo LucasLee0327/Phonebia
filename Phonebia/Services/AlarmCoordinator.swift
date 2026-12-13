@@ -165,39 +165,6 @@ public final class AlarmCoordinator {
         beginSession(session, settings: settings)
     }
 
-    public func triggerPassExpiryBreach(app: MonitoredApp, ruleTitle: String = "通行證時間已到") {
-        let store = PhonebiaStore.shared
-        if store.state.allowAccessDuringCalls && CallStateMonitor.shared.isCallActiveSync() {
-            return
-        }
-        let settings = store.state.alarmSettings
-
-        if activeBreach != nil {
-            stopHardwareOutputsOnly(deactivateAudioSession: false)
-        }
-
-        let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
-        lastPickedHeadline = copy.headline
-        let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
-        lastPickedMediaID = pickedMedia?.id
-
-        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle)
-        let session = ActiveBreachSession(
-            id: UUID(),
-            eventID: eventID,
-            app: app,
-            ruleTitle: ruleTitle,
-            warningHeadline: copy.headline,
-            warningBadge: copy.badge,
-            startedAt: Date(),
-            isTestPreview: false,
-            graceWindowSeconds: 0.0,
-            selectedMediaID: pickedMedia?.id
-        )
-        beginSession(session, settings: settings, interruptOtherAudio: true)
-        NotificationService.shared.schedulePassExpiryAlarmActiveNotification(appName: app.name)
-    }
-
     public func dismissActiveBreach(outcome: BreachOutcome = .dismissed) {
         guard let session = activeBreach else { return }
         stopHardwareOutputsOnly()
