@@ -29,19 +29,26 @@ public struct CheckAppAccessIntent: AppIntent {
         let now = Date()
         store.pruneExpiredSessions(now: now, saveIfChanged: true)
 
+        let isCallActive: Bool
+        if store.state.allowAccessDuringCalls {
+            isCallActive = await CallStateMonitor.shared.isCallActiveAsync()
+        } else {
+            isCallActive = false
+        }
+
         let decision: AccessDecision
         if let name = appNameOverride, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             if let recordedApp = store.recordShortcutHeartbeat(appName: name, autoRegisterIfMissing: true, at: now) {
-                decision = RuleEngine.evaluate(appID: recordedApp.id, in: store.state, at: now)
+                decision = RuleEngine.evaluate(appID: recordedApp.id, in: store.state, at: now, isCallActive: isCallActive)
             } else {
-                decision = RuleEngine.evaluate(appName: name, in: store.state, at: now)
+                decision = RuleEngine.evaluate(appName: name, in: store.state, at: now, isCallActive: isCallActive)
             }
         } else if let targetApp {
             store.setUniversalShortcutConfigured(true)
             store.markShortcutConfigured(id: targetApp.id, configured: true)
-            decision = RuleEngine.evaluate(appID: targetApp.id, in: store.state, at: now)
+            decision = RuleEngine.evaluate(appID: targetApp.id, in: store.state, at: now, isCallActive: isCallActive)
         } else if let first = store.state.monitoredApps.first {
-            decision = RuleEngine.evaluate(appID: first.id, in: store.state, at: now)
+            decision = RuleEngine.evaluate(appID: first.id, in: store.state, at: now, isCallActive: isCallActive)
         } else {
             decision = .allowed(.notMonitored)
         }

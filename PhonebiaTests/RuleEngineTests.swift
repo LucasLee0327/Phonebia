@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Phonebia
 
@@ -341,6 +342,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertFalse(decoded.universalShortcutConfigured)
         XCTAssertTrue(decoded.autoRegisterDetectedApps)
         XCTAssertTrue(decoded.safariAutoTriggerAlarm)
+        XCTAssertTrue(decoded.allowAccessDuringCalls)
         XCTAssertFalse(decoded.alarmSettings.customMediaShuffleEnabled)
         XCTAssertEqual(decoded.alarmSettings.theme, .customMedia)
     }
@@ -409,5 +411,118 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(autoAdded?.name, "YouTube")
         XCTAssertEqual(autoAdded?.urlScheme, "youtube://")
         XCTAssertTrue(store.state.monitoredApps.contains { $0.name == "YouTube" })
+    }
+
+    func testActiveCallBypassesScheduleAndQuickLockWhenEnabled() {
+        let lineApp = MonitoredApp(name: "LINE")
+        let messengerApp = MonitoredApp(name: "Messenger")
+        let now = makeDate(year: 2026, month: 12, day: 7, hour: 23, minute: 45)
+        let rule = ScheduleRule(
+            title: "All Day Lock",
+            startMinute: 0,
+            endMinute: 23 * 60 + 59,
+            weekdays: Weekday.allDays,
+            appliesToAllApps: true,
+            isEnabled: true
+        )
+        let quickLock = QuickLockSession(
+            startedAt: now,
+            endsAt: now.addingTimeInterval(3600),
+            appliesToAllApps: true
+        )
+        let state = PhonebiaState(
+            monitoredApps: [lineApp, messengerApp],
+            schedules: [rule],
+            quickLock: quickLock,
+            allowAccessDuringCalls: true
+        )
+
+        let lineDecision = RuleEngine.evaluate(
+            appID: lineApp.id,
+            in: state,
+            at: now,
+            calendar: gregorianCalendar,
+            isCallActive: true
+        )
+        XCTAssertEqual(lineDecision, .allowed(.activeCall))
+        XCTAssertFalse(lineDecision.isBlocked)
+
+        let messengerDecision = RuleEngine.evaluate(
+            appName: "Messenger",
+            in: state,
+            at: now,
+            calendar: gregorianCalendar,
+            isCallActive: true
+        )
+        XCTAssertEqual(messengerDecision, .allowed(.activeCall))
+        XCTAssertFalse(messengerDecision.isBlocked)
+    }
+
+    func testActiveCallDoesNotBypassWhenSettingDisabled() {
+        let lineApp = MonitoredApp(name: "LINE")
+        let now = makeDate(year: 2026, month: 12, day: 7, hour: 10, minute: 0)
+        let rule = ScheduleRule(
+            title: "Morning Focus",
+            startMinute: 9 * 60,
+            endMinute: 12 * 60,
+            weekdays: Weekday.weekdays,
+            appliesToAllApps: true,
+            isEnabled: true
+        )
+        let state = PhonebiaState(
+            monitoredApps: [lineApp],
+            schedules: [rule],
+            allowAccessDuringCalls: false
+        )
+
+        let decision = RuleEngine.evaluate(
+            appID: lineApp.id,
+            in: state,
+            at: now,
+            calendar: gregorianCalendar,
+            isCallActive: true
+        )
+        XCTAssertTrue(decision.isBlocked)
+    }
+
+    func testCallStateMonitorPureDetectionHelpers() {
+        let ringing = CallSnapshot(isOutgoing: false, isOnHold: false, hasConnected: false, hasEnded: false)
+        let connected = CallSnapshot(isOutgoing: false, isOnHold: false, hasConnected: true, hasEnded: false)
+        let onHold = CallSnapshot(isOutgoing: true, isOnHold: true, hasConnected: true, hasEnded: false)
+        let ended = CallSnapshot(isOutgoing: false, isOnHold: false, hasConnected: true, hasEnded: true)
+
+        XCTAssertTrue(ringing.isActive)
+        XCTAssertTrue(connected.isActive)
+        XCTAssertTrue(onHold.isActive)
+        XCTAssertFalse(ended.isActive)
+
+        XCTAssertFalse(CallStateMonitor.hasActiveCall(in: []))
+        XCTAssertFalse(CallStateMonitor.hasActiveCall(in: [ended]))
+        XCTAssertTrue(CallStateMonitor.hasActiveCall(in: [ended, ringing]))
+
+        XCTAssertTrue(CallStateMonitor.isCallAudioOutputPort(.builtInReceiver))
+        XCTAssertTrue(CallStateMonitor.isCallAudioOutputPort(.bluetoothHFP))
+        XCTAssertFalse(CallStateMonitor.isCallAudioOutputPort(.builtInSpeaker))
+        XCTAssertFalse(CallStateMonitor.isCallAudioOutputPort(.bluetoothA2DP))
+        XCTAssertFalse(CallStateMonitor.isCallAudioOutputPort(.headphones))
+
+        XCTAssertTrue(CallStateMonitor.isCallAudioRoute(outputs: [.bluetoothHFP]))
+        XCTAssertFalse(CallStateMonitor.isCallAudioRoute(outputs: [.builtInSpeaker, .bluetoothA2DP]))
+    }
+
+    func testBypassedForCallOutcomeDoesNotInflateBlockedCount() {
+        let app = MonitoredApp(name: "LINE")
+        let now = makeDate(year: 2026, month: 12, day: 7, hour: 11, minute: 0)
+        let state = PhonebiaState(
+            monitoredApps: [app],
+            breachHistory: [
+                BreachEvent(appID: app.id, appName: app.name, triggeredAt: now, ruleTitle: "Focus", outcome: .dismissed),
+                BreachEvent(appID: app.id, appName: app.name, triggeredAt: now, ruleTitle: "Focus", outcome: .abortedInGraceWindow),
+                BreachEvent(appID: app.id, appName: app.name, triggeredAt: now, ruleTitle: "Focus", outcome: .bypassedForCall),
+                BreachEvent(appID: app.id, appName: app.name, triggeredAt: now, ruleTitle: "Focus", outcome: .escalatedToEmergency)
+            ]
+        )
+
+        XCTAssertEqual(RuleEngine.todayBlockedCount(in: state, at: now, calendar: gregorianCalendar), 2)
     }
 }

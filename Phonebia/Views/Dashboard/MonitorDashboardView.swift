@@ -343,6 +343,8 @@ public struct MonitorDashboardView: View {
             return "封鎖生效中 · \(reason.title)"
         case .allowed(let reason):
             switch reason {
+            case .activeCall:
+                return "通話中 · 自動放行"
             case .emergencyPass(let pass):
                 return "無聲通行證生效 · 剩 \(formatRemaining(pass.remainingSeconds(at: now)))"
             case .outsideRestrictedHours:

@@ -25,6 +25,7 @@ public struct RulesView: View {
                                 syncToastBanner(banner)
                             }
                             automationConnectionCard
+                            callBypassCard
                             monitoredAppsSection
                             blockedWebsitesSection
                             schedulesSection
@@ -162,6 +163,37 @@ public struct RulesView: View {
                     .background(isReady ? IndustrialTheme.elevatedSurface : IndustrialTheme.cautionAmber)
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
+            }
+        }
+    }
+
+    private var callBypassCard: some View {
+        HardwareCard(
+            borderColor: store.state.allowAccessDuringCalls
+                ? IndustrialTheme.safeEmerald.opacity(0.45)
+                : IndustrialTheme.hairline
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeaderTag(
+                    "CALLS",
+                    title: "通話中自動放行",
+                    trailing: store.state.allowAccessDuringCalls ? "ENABLED" : "OFF"
+                )
+
+                Toggle("來電／通話時不攔截任何 App", isOn: Binding(
+                    get: { store.state.allowAccessDuringCalls },
+                    set: { newValue in
+                        HapticAlarmEngine.shared.playHardwareClick()
+                        store.setAllowAccessDuringCalls(newValue)
+                    }
+                ))
+                .font(IndustrialTheme.display(15, weight: .semibold))
+                .foregroundStyle(IndustrialTheme.inkPrimary)
+                .tint(IndustrialTheme.safeEmerald)
+
+                Text("透過系統 CallKit 與語音通話音訊路由偵測，適用於所有支援通話的 App（電話、FaceTime、LINE、Messenger、WhatsApp、Discord 等）。建議同時保持 LINE「設定 → 通話 → 整合 iPhone 通話功能」開啟，接聽來電時即不會觸發封鎖。")
+                    .font(.caption)
+                    .foregroundStyle(IndustrialTheme.inkSecondary)
             }
         }
     }
@@ -475,6 +507,8 @@ public struct RulesView: View {
             return ("封鎖生效中 · \(reason.title)", IndustrialTheme.signalOrange)
         case .allowed(let reason):
             switch reason {
+            case .activeCall:
+                return ("通話中自動放行", IndustrialTheme.safeEmerald)
             case .emergencyPass:
                 return ("緊急通行證放行中", IndustrialTheme.silentCyan)
             case .outsideRestrictedHours:

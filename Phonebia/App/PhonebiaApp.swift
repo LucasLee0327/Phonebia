@@ -7,7 +7,9 @@ public struct PhonebiaApp: App {
     @State private var coordinator = AlarmCoordinator.shared
     @State private var router = AppRouter.shared
 
-    public init() {}
+    public init() {
+        CallStateMonitor.shared.start()
+    }
 
     public var body: some Scene {
         WindowGroup {

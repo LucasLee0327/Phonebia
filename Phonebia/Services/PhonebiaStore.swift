@@ -177,6 +177,11 @@ public final class PhonebiaStore {
         save()
     }
 
+    public func setAllowAccessDuringCalls(_ enabled: Bool) {
+        state.allowAccessDuringCalls = enabled
+        save()
+    }
+
     @discardableResult
     public func recordShortcutHeartbeat(
         appName: String,

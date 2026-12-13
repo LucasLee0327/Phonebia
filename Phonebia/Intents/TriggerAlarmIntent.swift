@@ -23,6 +23,10 @@ public struct TriggerAlarmIntent: AppIntent {
         let store = PhonebiaStore.shared
         store.reloadFromDisk()
 
+        if store.state.allowAccessDuringCalls && (await CallStateMonitor.shared.isCallActiveAsync()) {
+            return .result()
+        }
+
         let app: MonitoredApp
         if let name = appNameOverride,
            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

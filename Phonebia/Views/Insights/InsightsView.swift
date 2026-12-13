@@ -42,7 +42,7 @@ public struct InsightsView: View {
     }
 
     private var summaryKPIs: some View {
-        let totalBlocked = store.state.breachHistory.filter { $0.outcome != .escalatedToEmergency }.count
+        let totalBlocked = store.state.breachHistory.filter { $0.outcome.countsAsBlocked }.count
         let savedMinutes = totalBlocked * 12
         let totalEmergency = store.state.emergencyLogs.count
         let streak = RuleEngine.currentStreakDays(in: store.state)

@@ -4,13 +4,19 @@ public enum BreachOutcome: String, Codable, Hashable, Sendable {
     case dismissed = "dismissed"
     case escalatedToEmergency = "escalatedToEmergency"
     case abortedInGraceWindow = "abortedInGraceWindow"
+    case bypassedForCall = "bypassedForCall"
 
     public var displayName: String {
         switch self {
         case .dismissed: return "成功擊退"
         case .escalatedToEmergency: return "轉入緊急通道"
         case .abortedInGraceWindow: return "緩衝退回"
+        case .bypassedForCall: return "通話自動放行"
         }
+    }
+
+    public var countsAsBlocked: Bool {
+        self == .dismissed || self == .abortedInGraceWindow
     }
 }
 
@@ -97,6 +103,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
     public var lastDetectedAppName: String?
     public var safariAutoTriggerAlarm: Bool
     public var lastSafariSyncedAt: Date?
+    public var allowAccessDuringCalls: Bool
 
     public init(
         schemaVersion: Int = 2,
@@ -119,7 +126,8 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         autoRegisterDetectedApps: Bool = true,
         lastDetectedAppName: String? = nil,
         safariAutoTriggerAlarm: Bool = true,
-        lastSafariSyncedAt: Date? = nil
+        lastSafariSyncedAt: Date? = nil,
+        allowAccessDuringCalls: Bool = true
     ) {
         self.schemaVersion = schemaVersion
         self.monitoredApps = monitoredApps
@@ -142,6 +150,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.lastDetectedAppName = lastDetectedAppName
         self.safariAutoTriggerAlarm = safariAutoTriggerAlarm
         self.lastSafariSyncedAt = lastSafariSyncedAt
+        self.allowAccessDuringCalls = allowAccessDuringCalls
     }
 
     public init(from decoder: Decoder) throws {
@@ -167,6 +176,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.lastDetectedAppName = try container.decodeIfPresent(String.self, forKey: .lastDetectedAppName)
         self.safariAutoTriggerAlarm = try container.decodeIfPresent(Bool.self, forKey: .safariAutoTriggerAlarm) ?? true
         self.lastSafariSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSafariSyncedAt)
+        self.allowAccessDuringCalls = try container.decodeIfPresent(Bool.self, forKey: .allowAccessDuringCalls) ?? true
     }
 
     public static func seededDefault(now: Date = Date()) -> PhonebiaState {

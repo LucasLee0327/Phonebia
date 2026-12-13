@@ -59,10 +59,26 @@ public final class AlarmCoordinator {
     private var lastPickedHeadline: String?
     private var lastPickedMediaID: UUID?
 
-    private init() {}
+    private init() {
+        CallStateMonitor.shared.setOnActiveCallDetected {
+            Task { @MainActor in
+                let store = PhonebiaStore.shared
+                let coordinator = AlarmCoordinator.shared
+                guard store.state.allowAccessDuringCalls,
+                      let breach = coordinator.activeBreach,
+                      !breach.isTestPreview else {
+                    return
+                }
+                coordinator.dismissActiveBreach(outcome: .bypassedForCall)
+            }
+        }
+    }
 
     public func triggerBreach(app: MonitoredApp, ruleTitle: String) {
         let store = PhonebiaStore.shared
+        if store.state.allowAccessDuringCalls && CallStateMonitor.shared.isCallActiveSync() {
+            return
+        }
         let settings = store.state.alarmSettings
 
         if activeBreach != nil {

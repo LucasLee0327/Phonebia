@@ -63,6 +63,9 @@ public final class AppRouter {
 
         switch host {
         case "alarm":
+            if store.state.allowAccessDuringCalls && CallStateMonitor.shared.isCallActiveSync() {
+                return
+            }
             let targetApp: MonitoredApp
             if let siteParam, !siteParam.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let domain = BlockedWebsite.normalizeDomain(siteParam)

@@ -2,6 +2,7 @@ import Foundation
 
 public enum AllowedReason: Hashable, Sendable {
     case notMonitored
+    case activeCall
     case emergencyPass(EmergencyPass)
     case outsideRestrictedHours
 }
@@ -43,10 +44,15 @@ public enum RuleEngine {
         appID: UUID,
         in state: PhonebiaState,
         at date: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        isCallActive: Bool = false
     ) -> AccessDecision {
         guard let app = state.monitoredApps.first(where: { $0.id == appID && $0.isEnabled }) else {
             return .allowed(.notMonitored)
+        }
+
+        if state.allowAccessDuringCalls && isCallActive {
+            return .allowed(.activeCall)
         }
 
         if let activePass = state.activePasses.first(where: { $0.appID == app.id && $0.isActive(at: date) }) {
@@ -68,7 +74,8 @@ public enum RuleEngine {
         appName: String,
         in state: PhonebiaState,
         at date: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        isCallActive: Bool = false
     ) -> AccessDecision {
         let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .allowed(.notMonitored) }
@@ -81,7 +88,7 @@ public enum RuleEngine {
         guard let matched else {
             return .allowed(.notMonitored)
         }
-        return evaluate(appID: matched.id, in: state, at: date, calendar: calendar)
+        return evaluate(appID: matched.id, in: state, at: date, calendar: calendar, isCallActive: isCallActive)
     }
 
     public static func todayBreachCount(
@@ -98,7 +105,7 @@ public enum RuleEngine {
         calendar: Calendar = .current
     ) -> Int {
         state.breachHistory.filter {
-            calendar.isDate($0.triggeredAt, inSameDayAs: date) && $0.outcome != .escalatedToEmergency
+            calendar.isDate($0.triggeredAt, inSameDayAs: date) && $0.outcome.countsAsBlocked
         }.count
     }
 
@@ -188,7 +195,7 @@ public enum RuleEngine {
                 return nil
             }
             let blocked = state.breachHistory.filter {
-                calendar.isDate($0.triggeredAt, inSameDayAs: dayDate) && $0.outcome != .escalatedToEmergency
+                calendar.isDate($0.triggeredAt, inSameDayAs: dayDate) && $0.outcome.countsAsBlocked
             }.count
             let emergency = state.emergencyLogs.filter {
                 calendar.isDate($0.timestamp, inSameDayAs: dayDate)
