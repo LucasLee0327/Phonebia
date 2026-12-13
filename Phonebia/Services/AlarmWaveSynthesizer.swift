@@ -33,6 +33,17 @@ public enum AlarmWaveSynthesizer {
         return encodePCM16WAV(samples: samples, sampleRate: Int(sampleRate))
     }
 
+    /// Generates an inaudible, non-zero-PCM 1.0s WAV loop (~-84 dB dither) so iOS keeps the
+    /// `.mixWithOthers` background audio session alive until an active emergency pass expires.
+    public static func makeKeepAliveWAVData() -> Data {
+        let keepAliveSampleRate = 16_000
+        var samples = [Int16](repeating: 0, count: keepAliveSampleRate)
+        for i in 0..<keepAliveSampleRate {
+            samples[i] = (i % 2 == 0) ? 2 : -2
+        }
+        return encodePCM16WAV(samples: samples, sampleRate: keepAliveSampleRate)
+    }
+
     private static func sampleValue(for profile: AlarmSoundProfile, at t: Double, duration: Double) -> Double {
         switch profile {
         case .classicAlarm:

@@ -208,6 +208,19 @@ public struct MonitorDashboardView: View {
                             .foregroundStyle(IndustrialTheme.silentCyan)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
+
+                        Button("結束") {
+                            HapticAlarmEngine.shared.playHardwareClick()
+                            store.revokeEmergencyPass(id: pass.id)
+                            PassEnforcementService.shared.disarm(forAppID: pass.appID)
+                            NotificationService.shared.cancelEmergencyPassNotifications(for: pass.appID)
+                        }
+                        .font(IndustrialTheme.mono(12, weight: .bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(IndustrialTheme.signalOrange.opacity(0.18))
+                        .foregroundStyle(IndustrialTheme.signalOrange)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .padding(10)
                     .background(IndustrialTheme.elevatedSurface)

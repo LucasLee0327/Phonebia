@@ -53,6 +53,13 @@ public struct CheckAppAccessIntent: AppIntent {
             decision = .allowed(.notMonitored)
         }
 
+        if case .allowed(.emergencyPass(let pass)) = decision {
+            PassEnforcementService.shared.markAppOpened(appID: pass.appID, at: now)
+            if store.state.emergencyConfig.strictPassExpiryAlarm {
+                PassEnforcementService.shared.armEnforcement(for: pass)
+            }
+        }
+
         return .result(value: decision.isBlocked)
     }
 }

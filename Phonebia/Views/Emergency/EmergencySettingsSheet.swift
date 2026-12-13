@@ -61,6 +61,14 @@ public struct EmergencySettingsSheet: View {
                     }
                 }
 
+                Section("⏰ 嚴格到期執行（時間到絕不放水）") {
+                    Toggle("時間一到於背景強制拉響警報", isOn: $config.strictPassExpiryAlarm)
+                    Toggle("離開 App 時自動收回剩餘通行時間", isOn: $config.autoRevokePassOnAppClose)
+                    Text("開啟背景警報守衛後，通行時間一到會立刻打斷目標 App 的影音並於背景拉響警報，直到切回 Phonebia 關閉；搭配捷徑「App 已關閉」自動化與「專注模式」更可做到提早退出不誤響與時間到強制跳出。")
+                        .font(.caption)
+                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                }
+
                 Section("誠實配額與懲罰") {
                     Toggle("啟用每日免費額度限制", isOn: $config.dailyQuotaEnabled)
                     if config.dailyQuotaEnabled {

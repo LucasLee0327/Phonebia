@@ -14,6 +14,7 @@ public struct ShortcutsWizardView: View {
                 VStack(spacing: 16) {
                     connectionStatusCard
                     universalStepsCard
+                    strictExpiryCard
                     autoSyncOptionsCard
                     safariExtensionCard
                     proTipsCard
@@ -124,6 +125,26 @@ public struct ShortcutsWizardView: View {
                     }
                     .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.elevatedSurface, foreground: IndustrialTheme.signalOrange))
                 }
+            }
+        }
+    }
+
+    private var strictExpiryCard: some View {
+        HardwareCard(borderColor: IndustrialTheme.cautionAmber.opacity(0.45)) {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeaderTag("STRICT EXPIRY", title: "進階：通行證到期強化控制（選填）")
+                Text("Phonebia 內建「背景到期警報守衛」，時間一到會立刻打斷背景影音並拉響警報。若想再升級體驗，可在捷徑自動化加建：")
+                    .font(.caption)
+                    .foregroundStyle(IndustrialTheme.inkSecondary)
+
+                wizardRow(
+                    step: "A",
+                    title: "提早離開不誤響：新增自動化「App」（同批受控 App）→ 只勾「已關閉」＋「立即執行」→ 加入「取得目前的 App」與「通知 Phonebia 已離開受控 App」。"
+                )
+                wizardRow(
+                    step: "B",
+                    title: "時間到物理強制切出畫面：iOS 建立一個「Phonebia 通行中」專注模式。在「取得 Phonebia 通行證到期時間」有值時設為開啟直到該時間；再建一條「當『Phonebia 通行中』關閉時」→「檢查 Phonebia 是否應攔截 App」→ 若為 是 →「啟動 Phonebia 警報攔截畫面」。"
+                )
             }
         }
     }

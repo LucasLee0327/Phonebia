@@ -41,15 +41,15 @@ public final class AlarmAudioEngine {
 
     // MARK: - Public Controls
 
-    public func startAlarm(settings: AlarmSettings, appName: String) {
-        stop()
+    public func startAlarm(settings: AlarmSettings, appName: String, interruptOtherAudio: Bool = false) {
+        stop(restoreVolume: true, deactivateSession: false)
         isPlaying = true
         isPreviewing = false
         currentAlarmSettings = settings
         activeProfile = settings.soundProfile
         activeCustomSoundID = settings.selectedCustomSoundID
 
-        configureAudioSession(bypassSilentSwitch: settings.bypassSilentSwitch)
+        configureAudioSession(bypassSilentSwitch: settings.bypassSilentSwitch, interruptOtherAudio: interruptOtherAudio)
         refreshHeadphoneStatus()
 
         let effectiveTarget = computeEffectiveVolume(settings: settings)
@@ -127,7 +127,7 @@ public final class AlarmAudioEngine {
         }
     }
 
-    public func stop(restoreVolume: Bool = true) {
+    public func stop(restoreVolume: Bool = true, deactivateSession: Bool = true) {
         previewStopTimer?.invalidate()
         previewStopTimer = nil
 
@@ -162,7 +162,9 @@ public final class AlarmAudioEngine {
         savedOriginalSystemVolume = nil
         didBoostSystemVolume = false
 
-        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        if deactivateSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        }
     }
 
     // MARK: - Audio Session & Route Safety
@@ -179,11 +181,11 @@ public final class AlarmAudioEngine {
         isHeadphoneConnected = outputs.contains { headphonePorts.contains($0.portType) }
     }
 
-    private func configureAudioSession(bypassSilentSwitch: Bool) {
+    private func configureAudioSession(bypassSilentSwitch: Bool, interruptOtherAudio: Bool = false) {
         let session = AVAudioSession.sharedInstance()
         do {
             let category: AVAudioSession.Category = bypassSilentSwitch ? .playback : .ambient
-            let options: AVAudioSession.CategoryOptions = bypassSilentSwitch ? [.duckOthers] : []
+            let options: AVAudioSession.CategoryOptions = bypassSilentSwitch ? (interruptOtherAudio ? [] : [.duckOthers]) : []
             try session.setCategory(category, mode: .default, options: options)
             try session.setActive(true)
         } catch {

@@ -23,9 +23,8 @@ public final class NotificationService {
 
     public func scheduleEmergencyPassExpiryNotifications(for pass: EmergencyPass) {
         let center = UNUserNotificationCenter.current()
-        let warnID = "phonebia.pass.warn.\(pass.appID.uuidString)"
-        let expireID = "phonebia.pass.expire.\(pass.appID.uuidString)"
-        center.removePendingNotificationRequests(withIdentifiers: [warnID, expireID])
+        let ids = passNotificationIDs(for: pass.appID)
+        center.removePendingNotificationRequests(withIdentifiers: ids)
 
         let totalSeconds = pass.expiresAt.timeIntervalSinceNow
         if totalSeconds > 75 {
@@ -39,30 +38,75 @@ public final class NotificationService {
                 timeInterval: totalSeconds - 60,
                 repeats: false
             )
-            center.add(UNNotificationRequest(identifier: warnID, content: warnContent, trigger: warnTrigger))
+            center.add(UNNotificationRequest(
+                identifier: "phonebia.pass.warn.\(pass.appID.uuidString)",
+                content: warnContent,
+                trigger: warnTrigger
+            ))
         }
 
         if totalSeconds > 5 {
-            let expireContent = UNMutableNotificationContent()
-            expireContent.title = "通行時間已結束"
-            expireContent.body = "\(pass.appName) 已恢復封鎖警戒。請立刻離開該 App。"
-            expireContent.sound = .default
-            expireContent.interruptionLevel = .timeSensitive
+            let offsets: [TimeInterval] = [0, 12, 28]
+            for (index, offset) in offsets.enumerated() {
+                let expireContent = UNMutableNotificationContent()
+                expireContent.title = index == 0 ? "通行時間已結束" : "⚠️ \(pass.appName) 已超時！"
+                expireContent.body = index == 0
+                    ? "\(pass.appName) 已恢復封鎖警戒。請立刻離開該 App。"
+                    : "\(pass.appName) 通行證已過期 \(Int(offset)) 秒，請立刻退出並返回 Phonebia。"
+                expireContent.sound = .default
+                expireContent.interruptionLevel = .timeSensitive
 
-            let expireTrigger = UNTimeIntervalNotificationTrigger(
-                timeInterval: totalSeconds,
-                repeats: false
-            )
-            center.add(UNNotificationRequest(identifier: expireID, content: expireContent, trigger: expireTrigger))
+                let expireTrigger = UNTimeIntervalNotificationTrigger(
+                    timeInterval: totalSeconds + offset,
+                    repeats: false
+                )
+                center.add(UNNotificationRequest(
+                    identifier: "phonebia.pass.expire.\(index).\(pass.appID.uuidString)",
+                    content: expireContent,
+                    trigger: expireTrigger
+                ))
+            }
         }
     }
 
     public func cancelEmergencyPassNotifications(for appID: UUID) {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [
-            "phonebia.pass.warn.\(appID.uuidString)",
-            "phonebia.pass.expire.\(appID.uuidString)"
-        ])
+        let ids = passNotificationIDs(for: appID)
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    public func schedulePassExpiryAlarmActiveNotification(appName: String) {
+        let center = UNUserNotificationCenter.current()
+        let id = "phonebia.pass.alarm.active"
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+
+        let content = UNMutableNotificationContent()
+        content.title = "⏰ 通行時間已到・警報啟動"
+        content.body = "\(appName) 已超時！請立刻離開並點此回到 Phonebia 關閉警報。"
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.5, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    public func cancelPassExpiryAlarmActiveNotifications() {
+        let center = UNUserNotificationCenter.current()
+        let id = "phonebia.pass.alarm.active"
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+    }
+
+    private func passNotificationIDs(for appID: UUID) -> [String] {
+        let key = appID.uuidString
+        return [
+            "phonebia.pass.warn.\(key)",
+            "phonebia.pass.expire.\(key)",
+            "phonebia.pass.expire.0.\(key)",
+            "phonebia.pass.expire.1.\(key)",
+            "phonebia.pass.expire.2.\(key)"
+        ]
     }
 
     public func scheduleBackgroundEscapeReminder(appName: String) {

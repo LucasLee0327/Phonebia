@@ -485,7 +485,9 @@ public struct EmergencyPassView: View {
                         size: 170
                     )
 
-                    Text("\(pass.appName) 目前不會跳出警報。時間結束後將立即恢復封鎖。")
+                    Text(store.state.emergencyConfig.strictPassExpiryAlarm
+                         ? "嚴格到期守衛已啟動：時間一到將於背景強制拉響警報，直到你切回 Phonebia 關閉。"
+                         : "\(pass.appName) 目前不會跳出警報。時間結束後將立即恢復封鎖。")
                         .font(.subheadline)
                         .foregroundStyle(IndustrialTheme.inkSecondary)
                         .multilineTextAlignment(.center)
@@ -505,6 +507,7 @@ public struct EmergencyPassView: View {
 
                     Button("我已處理完畢，提前結束通行證") {
                         store.revokeEmergencyPass(id: pass.id)
+                        PassEnforcementService.shared.disarm(forAppID: pass.appID)
                         NotificationService.shared.cancelEmergencyPassNotifications(for: pass.appID)
                         stage = .configureRequest
                     }
@@ -581,6 +584,9 @@ public struct EmergencyPassView: View {
         selectedDurationMinutes = minutes
         let pass = store.issueInstantShortPass(for: app)
         NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass)
+        if store.state.emergencyConfig.strictPassExpiryAlarm {
+            PassEnforcementService.shared.armEnforcement(for: pass)
+        }
         stage = .passIssued(pass.id)
         if let url = app.launchURL {
             openURL(url)
@@ -597,6 +603,9 @@ public struct EmergencyPassView: View {
             cooldownWaitedSeconds: effectiveCooldown
         )
         NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass)
+        if store.state.emergencyConfig.strictPassExpiryAlarm {
+            PassEnforcementService.shared.armEnforcement(for: pass)
+        }
         isHolding = false
         holdProgress = 0
         stage = .passIssued(pass.id)

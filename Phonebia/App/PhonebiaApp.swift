@@ -36,6 +36,7 @@ public struct PhonebiaApp: App {
                     case .active:
                         store.reloadFromDisk()
                         store.pruneExpiredSessions(now: Date(), saveIfChanged: true)
+                        PassEnforcementService.shared.syncActivePasses()
                     case .background:
                         coordinator.handleSceneDidEnterBackground()
                     default:

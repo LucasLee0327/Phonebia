@@ -525,4 +525,110 @@ final class RuleEngineTests: XCTestCase {
 
         XCTAssertEqual(RuleEngine.todayBlockedCount(in: state, at: now, calendar: gregorianCalendar), 2)
     }
+
+    func testEmergencyConfigBackwardCompatibleDecodingIncludesStrictExpiryDefaults() throws {
+        let legacyJSON = """
+        {
+          "cooldownSeconds": 15
+        }
+        """
+        let decoded = try JSONDecoder().decode(EmergencyConfig.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.cooldownSeconds, 15)
+        XCTAssertTrue(decoded.strictPassExpiryAlarm)
+        XCTAssertFalse(decoded.autoRevokePassOnAppClose)
+    }
+
+    @MainActor
+    func testPassEnforcementExpiryActionMatrix() {
+        let now = makeDate(year: 2026, month: 12, day: 7, hour: 10, minute: 0)
+        let pass = EmergencyPass(
+            appID: UUID(),
+            appName: "Instagram",
+            reason: "Quick check",
+            issuedAt: now,
+            expiresAt: now.addingTimeInterval(120)
+        )
+
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appClosedAt: nil
+            ),
+            .triggerAlarm
+        )
+
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                allowAccessDuringCalls: true,
+                isCallActive: true,
+                appClosedAt: nil
+            ),
+            .deferForCall
+        )
+
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: false,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appClosedAt: nil
+            ),
+            .skipDisabled
+        )
+
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appClosedAt: now.addingTimeInterval(45)
+            ),
+            .skipUserExitedApp
+        )
+
+        // Closing BEFORE the pass was issued must NOT skip enforcement
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appClosedAt: now.addingTimeInterval(-30)
+            ),
+            .triggerAlarm
+        )
+
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: false,
+                strictAlarmEnabled: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appClosedAt: nil
+            ),
+            .skipNotRestricted
+        )
+    }
+
+    func testAlarmWaveSynthesizerKeepAliveWAVIsValidNonZeroPCM() {
+        let data = AlarmWaveSynthesizer.makeKeepAliveWAVData()
+        XCTAssertGreaterThan(data.count, 44)
+        XCTAssertEqual(String(data: data.subdata(in: 0..<4), encoding: .ascii), "RIFF")
+        XCTAssertEqual(String(data: data.subdata(in: 8..<12), encoding: .ascii), "WAVE")
+        let pcmSlice = data.subdata(in: 44..<data.count)
+        XCTAssertTrue(pcmSlice.contains(where: { $0 != 0 }))
+    }
 }

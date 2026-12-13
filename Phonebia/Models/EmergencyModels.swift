@@ -47,6 +47,8 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
     public var escalateCooldownWhenOverQuota: Bool
     public var instantPassEnabled: Bool
     public var instantPassDurationMinutes: Int
+    public var strictPassExpiryAlarm: Bool
+    public var autoRevokePassOnAppClose: Bool
 
     public init(
         cooldownSeconds: Int = 25,
@@ -59,7 +61,9 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
         dailyFreeQuota: Int = 2,
         escalateCooldownWhenOverQuota: Bool = true,
         instantPassEnabled: Bool = true,
-        instantPassDurationMinutes: Int = 2
+        instantPassDurationMinutes: Int = 2,
+        strictPassExpiryAlarm: Bool = true,
+        autoRevokePassOnAppClose: Bool = false
     ) {
         self.cooldownSeconds = cooldownSeconds
         self.frictionMode = frictionMode
@@ -72,6 +76,8 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
         self.escalateCooldownWhenOverQuota = escalateCooldownWhenOverQuota
         self.instantPassEnabled = instantPassEnabled
         self.instantPassDurationMinutes = max(1, min(3, instantPassDurationMinutes))
+        self.strictPassExpiryAlarm = strictPassExpiryAlarm
+        self.autoRevokePassOnAppClose = autoRevokePassOnAppClose
     }
 
     public init(from decoder: Decoder) throws {
@@ -89,6 +95,8 @@ public struct EmergencyConfig: Codable, Hashable, Sendable {
         self.instantPassEnabled = try container.decodeIfPresent(Bool.self, forKey: .instantPassEnabled) ?? defaults.instantPassEnabled
         let rawMinutes = try container.decodeIfPresent(Int.self, forKey: .instantPassDurationMinutes) ?? defaults.instantPassDurationMinutes
         self.instantPassDurationMinutes = max(1, min(3, rawMinutes))
+        self.strictPassExpiryAlarm = try container.decodeIfPresent(Bool.self, forKey: .strictPassExpiryAlarm) ?? defaults.strictPassExpiryAlarm
+        self.autoRevokePassOnAppClose = try container.decodeIfPresent(Bool.self, forKey: .autoRevokePassOnAppClose) ?? defaults.autoRevokePassOnAppClose
     }
 
     public static let presetReasons: [String] = [

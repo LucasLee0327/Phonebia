@@ -106,6 +106,39 @@ public final class AlarmCoordinator {
         beginSession(session, settings: settings)
     }
 
+    public func triggerPassExpiryBreach(app: MonitoredApp, ruleTitle: String = "通行證時間已到") {
+        let store = PhonebiaStore.shared
+        if store.state.allowAccessDuringCalls && CallStateMonitor.shared.isCallActiveSync() {
+            return
+        }
+        let settings = store.state.alarmSettings
+
+        if activeBreach != nil {
+            stopHardwareOutputsOnly(deactivateAudioSession: false)
+        }
+
+        let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
+        lastPickedHeadline = copy.headline
+        let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
+        lastPickedMediaID = pickedMedia?.id
+
+        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle)
+        let session = ActiveBreachSession(
+            id: UUID(),
+            eventID: eventID,
+            app: app,
+            ruleTitle: ruleTitle,
+            warningHeadline: copy.headline,
+            warningBadge: copy.badge,
+            startedAt: Date(),
+            isTestPreview: false,
+            graceWindowSeconds: 0.0,
+            selectedMediaID: pickedMedia?.id
+        )
+        beginSession(session, settings: settings, interruptOtherAudio: true)
+        NotificationService.shared.schedulePassExpiryAlarmActiveNotification(appName: app.name)
+    }
+
     public func triggerTestAlarm(customSettings: AlarmSettings? = nil) {
         let store = PhonebiaStore.shared
         let settings = customSettings ?? store.state.alarmSettings
@@ -132,10 +165,44 @@ public final class AlarmCoordinator {
         beginSession(session, settings: settings)
     }
 
+    public func triggerPassExpiryBreach(app: MonitoredApp, ruleTitle: String = "通行證時間已到") {
+        let store = PhonebiaStore.shared
+        if store.state.allowAccessDuringCalls && CallStateMonitor.shared.isCallActiveSync() {
+            return
+        }
+        let settings = store.state.alarmSettings
+
+        if activeBreach != nil {
+            stopHardwareOutputsOnly(deactivateAudioSession: false)
+        }
+
+        let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
+        lastPickedHeadline = copy.headline
+        let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
+        lastPickedMediaID = pickedMedia?.id
+
+        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle)
+        let session = ActiveBreachSession(
+            id: UUID(),
+            eventID: eventID,
+            app: app,
+            ruleTitle: ruleTitle,
+            warningHeadline: copy.headline,
+            warningBadge: copy.badge,
+            startedAt: Date(),
+            isTestPreview: false,
+            graceWindowSeconds: 0.0,
+            selectedMediaID: pickedMedia?.id
+        )
+        beginSession(session, settings: settings, interruptOtherAudio: true)
+        NotificationService.shared.schedulePassExpiryAlarmActiveNotification(appName: app.name)
+    }
+
     public func dismissActiveBreach(outcome: BreachOutcome = .dismissed) {
         guard let session = activeBreach else { return }
         stopHardwareOutputsOnly()
         activeBreach = nil
+        NotificationService.shared.cancelPassExpiryAlarmActiveNotifications()
 
         let now = Date()
         let exposure = max(0, Int(now.timeIntervalSince(session.startedAt)))
@@ -167,7 +234,7 @@ public final class AlarmCoordinator {
 
     // MARK: - Internals
 
-    private func beginSession(_ session: ActiveBreachSession, settings: AlarmSettings) {
+    private func beginSession(_ session: ActiveBreachSession, settings: AlarmSettings, interruptOtherAudio: Bool = false) {
         graceTimer?.invalidate()
         graceTimer = nil
         aftermathSummary = nil
@@ -193,28 +260,28 @@ public final class AlarmCoordinator {
                     if remaining <= 0.0 {
                         timer.invalidate()
                         self.graceTimer = nil
-                        self.startAudioNow(settings: settings, appName: session.app.name)
+                        self.startAudioNow(settings: settings, appName: session.app.name, interruptOtherAudio: interruptOtherAudio)
                     }
                 }
             }
         } else {
             graceRemainingSeconds = 0
-            startAudioNow(settings: settings, appName: session.app.name)
+            startAudioNow(settings: settings, appName: session.app.name, interruptOtherAudio: interruptOtherAudio)
         }
     }
 
-    private func startAudioNow(settings: AlarmSettings, appName: String) {
+    private func startAudioNow(settings: AlarmSettings, appName: String, interruptOtherAudio: Bool = false) {
         guard activeBreach != nil else { return }
         isAlarmSounding = true
-        AlarmAudioEngine.shared.startAlarm(settings: settings, appName: appName)
+        AlarmAudioEngine.shared.startAlarm(settings: settings, appName: appName, interruptOtherAudio: interruptOtherAudio)
     }
 
-    private func stopHardwareOutputsOnly() {
+    private func stopHardwareOutputsOnly(deactivateAudioSession: Bool = true) {
         graceTimer?.invalidate()
         graceTimer = nil
         graceRemainingSeconds = 0
         isAlarmSounding = false
-        AlarmAudioEngine.shared.stop(restoreVolume: true)
+        AlarmAudioEngine.shared.stop(restoreVolume: true, deactivateSession: deactivateAudioSession)
         HapticAlarmEngine.shared.stop()
     }
 }
