@@ -38,7 +38,7 @@ targets:
         INFOPLIST_FILE: Phonebia/Info.plist
         CODE_SIGN_ENTITLEMENTS: Phonebia/Phonebia.entitlements
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "2.0.0"
+        MARKETING_VERSION: "2.1.0"
         CURRENT_PROJECT_VERSION: "10"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -70,7 +70,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.phonebia.app.safari-extension
         INFOPLIST_FILE: PhonebiaSafariExtension/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "2.0.0"
+        MARKETING_VERSION: "2.1.0"
         CURRENT_PROJECT_VERSION: "10"
         TARGETED_DEVICE_FAMILY: "1"
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -95,7 +95,7 @@ targets:
         INFOPLIST_FILE: PhonebiaWidgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: PhonebiaWidgets/PhonebiaWidgets.entitlements
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "2.0.0"
+        MARKETING_VERSION: "2.1.0"
         CURRENT_PROJECT_VERSION: "10"
         TARGETED_DEVICE_FAMILY: "1"
         APPLICATION_EXTENSION_API_ONLY: YES

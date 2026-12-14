@@ -57,8 +57,8 @@ def build_source(args: argparse.Namespace) -> dict[str, Any]:
 
     app_entry["subtitle"] = "35mm 人生電影院 × 開拍專注計時器 × 社死防線"
     app_entry["localizedDescription"] = (
-        "Phonebia 2.0（Reel of Life）將專注化為一場 35mm 電影拍攝。"
-        "支援開拍專注計時、4000 週膠捲時間軸、防麻木 L0–L4 戲劇介入、閃卡贖回與 Safari 網站封鎖。"
+        "Phonebia 2.1（Reel of Life）將專注化為一場 35mm 電影拍攝。"
+        "支援 4 分頁工作台（片場 / 防線 / 影展 / 個人）、15 款 Nano Banana 典藏海報圖鑑、離線個人化防麻木階梯、行為洞察、年度影展回顧與 Safari 網站封鎖。"
     )
     app_entry["tintColor"] = "#E5A93C"
 
@@ -111,7 +111,7 @@ def main() -> None:
     parser.add_argument("--source-json", required=True, help="Path to apps.json")
     parser.add_argument("--version", required=True, help="Marketing version (e.g. 1.2.0)")
     parser.add_argument("--build", required=True, help="Monotonically increasing build number")
-    parser.add_argument("--date", required=True, help="Release date YYYY-MM-DD")
+    parser.add_argument("--date", required=True, help="Release timestamp (ISO-8601 YYYY-MM-DDTHH:MM:SSZ or YYYY-MM-DD)")
     parser.add_argument("--download-url", required=True, help="Direct download URL to .ipa")
     parser.add_argument("--size", required=True, type=int, help="IPA size in bytes")
     parser.add_argument("--description", default="", help="Release notes")

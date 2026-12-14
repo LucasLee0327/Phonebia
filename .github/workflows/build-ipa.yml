@@ -44,11 +44,11 @@ jobs:
       - name: Compute Version & Build Metadata
         id: meta
         run: |
-          VERSION=$(python3 -c "
+          BASE_VERSION=$(python3 -c "
           import re
           text = open('project.yml', encoding='utf-8').read()
           m = re.search(r'MARKETING_VERSION:\s*\"([^\"]+)\"', text)
-          print(m.group(1) if m else '1.0.0')
+          print(m.group(1) if m else '2.1.0')
           ")
           BASE_BUILD=$(python3 -c "
           import re
@@ -58,17 +58,34 @@ jobs:
           ")
           RUN_NUM=${{ github.run_number }}
           BUILD_VERSION=$(( BASE_BUILD > RUN_NUM ? BASE_BUILD : RUN_NUM ))
+          BASE_MAJOR_MINOR=$(python3 -c "
+          parts = '${BASE_VERSION}'.split('.')
+          print('.'.join(parts[:2]) if len(parts) >= 2 else '${BASE_VERSION}')
+          ")
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RELEASE_TAG="${GITHUB_REF_NAME}"
+            TAG_VERSION=$(python3 -c "
+          import re
+          m = re.match(r'^v(\d+\.\d+\.\d+)', '${RELEASE_TAG}')
+          print(m.group(1) if m else '')
+          ")
+            if [ -n "$TAG_VERSION" ]; then
+              VERSION="$TAG_VERSION"
+            else
+              VERSION="${BASE_MAJOR_MINOR}.${BUILD_VERSION}"
+            fi
           else
-            RELEASE_TAG="v${VERSION}-b${BUILD_VERSION}"
+            VERSION="${BASE_MAJOR_MINOR}.${BUILD_VERSION}"
+            RELEASE_TAG="v${VERSION}"
           fi
-          RELEASE_DATE=$(date -u +%Y-%m-%d)
+          RELEASE_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          IPA_NAME="Phonebia-${VERSION}-unsigned.ipa"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "date=$RELEASE_DATE" >> "$GITHUB_OUTPUT"
-          echo "Computed version=$VERSION build=$BUILD_VERSION tag=$RELEASE_TAG"
+          echo "ipa_name=$IPA_NAME" >> "$GITHUB_OUTPUT"
+          echo "Computed version=$VERSION build=$BUILD_VERSION tag=$RELEASE_TAG date=$RELEASE_DATE ipa_name=$IPA_NAME"
 
       - name: Run Unit Tests & Capture Simulator Screenshot
         run: |
@@ -124,6 +141,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -archivePath build/Phonebia.xcarchive \
+            MARKETING_VERSION="${{ steps.meta.outputs.version }}" \
             CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.build }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -131,6 +149,10 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=NO
 
       - name: Package Unsigned IPA for SideStore
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          IPA_NAME: ${{ steps.meta.outputs.ipa_name }}
         run: |
           mkdir -p build/Payload
           cp -r build/Phonebia.xcarchive/Products/Applications/Phonebia.app build/Payload/
@@ -143,12 +165,26 @@ jobs:
           plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "NSSupportsLiveActivities"
           plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "NSAlarmKitUsageDescription"
           python3 -c "
-          import plistlib
-          with open('build/Payload/Phonebia.app/Info.plist', 'rb') as f:
-              plist = plistlib.load(f)
-          schemes = plist.get('LSApplicationQueriesSchemes', [])
-          assert len(schemes) <= 50, f'Too many URL schemes: {len(schemes)}'
-          print(f'Verified LSApplicationQueriesSchemes count = {len(schemes)} <= 50')
+          import os, plistlib
+          expected_version = os.environ['VERSION']
+          expected_build = os.environ['BUILD']
+          plist_paths = [
+              'build/Payload/Phonebia.app/Info.plist',
+              'build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/Info.plist',
+              'build/Payload/Phonebia.app/PlugIns/PhonebiaWidgets.appex/Info.plist',
+          ]
+          for path in plist_paths:
+              with open(path, 'rb') as f:
+                  plist = plistlib.load(f)
+              short_ver = plist.get('CFBundleShortVersionString')
+              build_ver = plist.get('CFBundleVersion')
+              assert short_ver == expected_version, f'{path}: CFBundleShortVersionString={short_ver!r} != {expected_version!r}'
+              assert build_ver == expected_build, f'{path}: CFBundleVersion={build_ver!r} != {expected_build!r}'
+              if path == 'build/Payload/Phonebia.app/Info.plist':
+                  schemes = plist.get('LSApplicationQueriesSchemes', [])
+                  assert len(schemes) <= 50, f'Too many URL schemes: {len(schemes)}'
+                  print(f'Verified LSApplicationQueriesSchemes count = {len(schemes)} <= 50')
+          print(f'Verified bundle version {expected_version} ({expected_build}) across app and extensions')
           "
           echo "=== Verifying Safari & Widgets Extensions ==="
           test -f build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/manifest.json
@@ -156,15 +192,15 @@ jobs:
           test -d build/Payload/Phonebia.app/PlugIns/PhonebiaWidgets.appex
           plutil -p build/Payload/Phonebia.app/PlugIns/PhonebiaWidgets.appex/Info.plist | grep -q "com.apple.widgetkit-extension"
           cd build
-          zip -qr Phonebia-unsigned.ipa Payload
+          zip -qr "$IPA_NAME" Payload
           cd ..
-          unzip -l build/Phonebia-unsigned.ipa | head -n 45
+          unzip -l "build/$IPA_NAME" | head -n 45
 
       - name: Upload Unsigned IPA Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Phonebia-unsigned-ipa
-          path: build/Phonebia-unsigned.ipa
+          path: build/${{ steps.meta.outputs.ipa_name }}
           retention-days: 90
 
       - name: Publish Release & Update SideStore Source (apps.json)
@@ -177,9 +213,10 @@ jobs:
           BUILD: ${{ steps.meta.outputs.build }}
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_DATE: ${{ steps.meta.outputs.date }}
+          IPA_NAME: ${{ steps.meta.outputs.ipa_name }}
         run: |
           set -euo pipefail
-          IPA_PATH="build/Phonebia-unsigned.ipa"
+          IPA_PATH="build/${IPA_NAME}"
           IPA_SIZE=$(stat -f%z "$IPA_PATH")
           NOTES=$(git log -1 --pretty=%B | head -n 5)
 
@@ -199,7 +236,7 @@ jobs:
             git clone "https://x-access-token:${RELEASES_REPO_TOKEN}@github.com/${TARGET_REPO}.git" build/releases_repo
             cp Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png build/releases_repo/icon.png
 
-            DOWNLOAD_URL="https://github.com/${TARGET_REPO}/releases/download/${RELEASE_TAG}/Phonebia-unsigned.ipa"
+            DOWNLOAD_URL="https://github.com/${TARGET_REPO}/releases/download/${RELEASE_TAG}/${IPA_NAME}"
             SOURCE_URL="https://raw.githubusercontent.com/${TARGET_REPO}/main/apps.json"
             ICON_URL="https://raw.githubusercontent.com/${TARGET_REPO}/main/icon.png"
 
@@ -233,7 +270,7 @@ jobs:
             fi
 
             if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
-              DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/Phonebia-unsigned.ipa"
+              DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${IPA_NAME}"
               SOURCE_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/apps.json"
               ICON_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 
