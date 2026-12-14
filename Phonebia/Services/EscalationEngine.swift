@@ -56,7 +56,8 @@ public enum EscalationEngine {
         state: EscalationState,
         at now: Date = Date(),
         calendar: Calendar = .current,
-        l4OptInEnabled: Bool = false
+        l4OptInEnabled: Bool = false,
+        adaptiveBonus: Int = 0
     ) -> (updatedState: EscalationState, effectiveLevel: Int) {
         var recent = state.recentBreachTimestamps.filter {
             let delta = now.timeIntervalSince($0)
@@ -67,7 +68,7 @@ public enum EscalationEngine {
 
         let lateNightBonus = isLateNightBoostActive(at: now, calendar: calendar) ? 1 : 0
         let maxLevel = l4OptInEnabled ? 4 : 3
-        let fromRecent = recent.count + lateNightBonus
+        let fromRecent = recent.count + lateNightBonus + max(0, adaptiveBonus)
 
         let effectiveLevel: Int
         if decayed > 0 {

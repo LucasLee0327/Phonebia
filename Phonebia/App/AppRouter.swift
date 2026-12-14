@@ -5,6 +5,7 @@ public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
     case studio = 0
     case defense = 1
     case archive = 2
+    case profile = 3
 
     public var id: Int { rawValue }
 
@@ -13,6 +14,7 @@ public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
         case .studio: return "片場"
         case .defense: return "防線"
         case .archive: return "影展"
+        case .profile: return "個人"
         }
     }
 
@@ -20,7 +22,8 @@ public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
         switch self {
         case .studio: return "camera.aperture"
         case .defense: return "shield"
-        case .archive: return "rectangle.stack"
+        case .archive: return "film.stack"
+        case .profile: return "person.crop.circle"
         }
     }
 }
@@ -36,6 +39,7 @@ public final class AppRouter {
     public var presentEmergencySheet: Bool = false
     public var presentOnboardingWizard: Bool = false
     public var presentQuickLockSheet: Bool = false
+    public var presentYearInReview: Bool = false
     public var previewPoster: CinemaPoster?
 
     private init() {}

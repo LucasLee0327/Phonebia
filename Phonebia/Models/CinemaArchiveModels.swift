@@ -314,10 +314,28 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+public enum PosterDropArchetype: String, Codable, CaseIterable, Hashable, Sendable {
+    case dailyStandard = "dailyStandard"
+    case morningPremiere = "morningPremiere"
+    case calmEvening = "calmEvening"
+    case studyRedirect = "studyRedirect"
+    case impulseBreaker = "impulseBreaker"
+    case midnightWatch = "midnightWatch"
+    case zeroBreachDay = "zeroBreachDay"
+    case marathonReel = "marathonReel"
+    case comebackWin = "comebackWin"
+    case deepFocusMaster = "deepFocusMaster"
+    case scholarRedemption = "scholarRedemption"
+    case palmeStreak = "palmeStreak"
+    case palmeMarathon = "palmeMarathon"
+    case palmeFlawless = "palmeFlawless"
+}
+
 public struct CinemaArchiveState: Codable, Hashable, Sendable {
     public var dailiesCards: [DailiesCard]
     public var posters: [CinemaPoster]
     public var unlockedStyles: Set<String>
+    public var discoveredArtworks: Set<String>
 
     public init(
         dailiesCards: [DailiesCard] = [],
@@ -325,7 +343,8 @@ public struct CinemaArchiveState: Codable, Hashable, Sendable {
         unlockedStyles: Set<String> = [
             PosterGenreStyle.kodakWarmDoc.rawValue,
             PosterGenreStyle.nordicMinimal.rawValue
-        ]
+        ],
+        discoveredArtworks: Set<String> = []
     ) {
         self.dailiesCards = dailiesCards
         self.posters = posters
@@ -333,6 +352,8 @@ public struct CinemaArchiveState: Codable, Hashable, Sendable {
             PosterGenreStyle.kodakWarmDoc.rawValue,
             PosterGenreStyle.nordicMinimal.rawValue
         ])
+        let posterAssets = Set(posters.filter { !$0.isSeizedNG }.compactMap(\.artworkAssetName))
+        self.discoveredArtworks = discoveredArtworks.union(posterAssets)
     }
 
     public init(from decoder: Decoder) throws {
@@ -344,5 +365,8 @@ public struct CinemaArchiveState: Codable, Hashable, Sendable {
             PosterGenreStyle.kodakWarmDoc.rawValue,
             PosterGenreStyle.nordicMinimal.rawValue
         ])
+        let decodedArtworks = try container.decodeIfPresent(Set<String>.self, forKey: .discoveredArtworks) ?? []
+        let posterAssets = Set(self.posters.filter { !$0.isSeizedNG }.compactMap(\.artworkAssetName))
+        self.discoveredArtworks = decodedArtworks.union(posterAssets)
     }
 }

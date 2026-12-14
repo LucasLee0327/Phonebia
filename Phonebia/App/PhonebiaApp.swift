@@ -26,6 +26,9 @@ public struct PhonebiaApp: App {
                 .fullScreenCover(item: $coordinator.aftermathSummary) { summary in
                     CalmAftermathView(summary: summary)
                 }
+                .fullScreenCover(isPresented: $router.presentYearInReview) {
+                    YearInReviewView()
+                }
                 .sheet(isPresented: $router.presentEmergencySheet) {
                     EmergencyPassView(isPresentedAsSheet: true)
                 }
@@ -98,6 +101,12 @@ public struct PhonebiaApp: App {
         case "archive":
             store.seedPreviewArchiveIfEmptyForCIScreenshot()
             router.selectedTab = .archive
+        case "profile":
+            store.seedPreviewArchiveIfEmptyForCIScreenshot()
+            router.selectedTab = .profile
+        case "yearreview":
+            store.seedPreviewArchiveIfEmptyForCIScreenshot()
+            router.presentYearInReview = true
         case "poster":
             store.seedPreviewArchiveIfEmptyForCIScreenshot()
             router.selectedTab = .archive

@@ -99,7 +99,7 @@ jobs:
           if [ -d "$APP_PATH" ]; then
             xcrun simctl boot "$SIM_UDID" || true
             xcrun simctl install "$SIM_UDID" "$APP_PATH" || true
-            for screen in home defense archive poster breach; do
+            for screen in home defense archive profile yearreview poster breach; do
               xcrun simctl launch --terminate-running-process "$SIM_UDID" com.phonebia.app --preview-screen "$screen" || true
               sleep 3
               xcrun simctl io "$SIM_UDID" screenshot "build/screenshots/${screen}.png" || true

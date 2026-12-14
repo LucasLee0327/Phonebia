@@ -27,10 +27,16 @@ public struct RootTabView: View {
                         Label(RootTab.defense.title, systemImage: RootTab.defense.symbolName)
                     }
 
-                FilmArchiveInsightsView()
+                FestivalGalleryView()
                     .tag(RootTab.archive)
                     .tabItem {
                         Label(RootTab.archive.title, systemImage: RootTab.archive.symbolName)
+                    }
+
+                PersonalProfileInsightsView()
+                    .tag(RootTab.profile)
+                    .tabItem {
+                        Label(RootTab.profile.title, systemImage: RootTab.profile.symbolName)
                     }
             }
         }

@@ -113,10 +113,16 @@ public final class AlarmCoordinator {
 
         let effectiveLevel: Int
         if settings.escalationEnabled {
+            let adaptiveBonus = AdaptiveInterventionEngine.adaptiveHourBonus(
+                for: now,
+                history: store.state.breachHistory,
+                enabled: settings.adaptiveLearningEnabled
+            )
             let result = EscalationEngine.registerBreach(
                 state: store.state.escalationState,
                 at: now,
-                l4OptInEnabled: settings.l4OptInEnabled
+                l4OptInEnabled: settings.l4OptInEnabled,
+                adaptiveBonus: adaptiveBonus
             )
             store.updateEscalationState(result.updatedState)
             effectiveLevel = result.effectiveLevel
@@ -143,12 +149,23 @@ public final class AlarmCoordinator {
         let weeklyCount = store.weeklyBreachCount(for: app.id, now: now) + 1
         let focusTitle = store.state.activeFocusSession?.title
 
-        let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
+        let copy = AdaptiveInterventionEngine.pickAdaptiveWarningCopy(
+            settings: settings,
+            history: store.state.breachHistory,
+            avoiding: lastPickedHeadline
+        )
         lastPickedHeadline = copy.headline
         let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
         lastPickedMediaID = pickedMedia?.id
 
-        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle, at: now)
+        let eventID = store.recordBreachStart(
+            app: app,
+            ruleTitle: ruleTitle,
+            escalationLevel: effectiveLevel,
+            quoteCategoryRaw: copy.category?.rawValue,
+            soundProfileRaw: settings.soundProfile.rawValue,
+            at: now
+        )
         let session = ActiveBreachSession(
             id: UUID(),
             eventID: eventID,
@@ -196,12 +213,23 @@ public final class AlarmCoordinator {
         let takeNum = RuleEngine.todayBreachCount(in: store.state, at: now) + 1
         let weeklyCount = store.weeklyBreachCount(for: app.id, now: now) + 1
 
-        let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
+        let copy = AdaptiveInterventionEngine.pickAdaptiveWarningCopy(
+            settings: settings,
+            history: store.state.breachHistory,
+            avoiding: lastPickedHeadline
+        )
         lastPickedHeadline = copy.headline
         let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
         lastPickedMediaID = pickedMedia?.id
 
-        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle, at: now)
+        let eventID = store.recordBreachStart(
+            app: app,
+            ruleTitle: ruleTitle,
+            escalationLevel: effectiveLevel,
+            quoteCategoryRaw: copy.category?.rawValue,
+            soundProfileRaw: settings.soundProfile.rawValue,
+            at: now
+        )
         let session = ActiveBreachSession(
             id: UUID(),
             eventID: eventID,
@@ -293,9 +321,9 @@ public final class AlarmCoordinator {
         beginSession(session, settings: settings)
     }
 
-    public func redeemActiveBreach(outcome: BreachOutcome = .dismissed) {
+    public func redeemActiveBreach(outcome: BreachOutcome = .dismissed, unlockMethod: String? = nil) {
         PhonebiaStore.shared.redeemTonightPosterNG()
-        dismissActiveBreach(outcome: outcome)
+        dismissActiveBreach(outcome: outcome, unlockMethod: unlockMethod)
     }
 
     public func silenceAlarmForActiveTask() {
@@ -304,7 +332,7 @@ public final class AlarmCoordinator {
         isAudioMutedForTask = true
     }
 
-    public func dismissActiveBreach(outcome: BreachOutcome = .dismissed) {
+    public func dismissActiveBreach(outcome: BreachOutcome = .dismissed, unlockMethod: String? = nil) {
         guard let session = activeBreach else { return }
         stopHardwareOutputsOnly()
         isAudioMutedForTask = false
@@ -317,7 +345,7 @@ public final class AlarmCoordinator {
 
         if let eventID = session.eventID {
             let store = PhonebiaStore.shared
-            store.finalizeBreach(id: eventID, outcome: outcome, dismissedAt: now)
+            store.finalizeBreach(id: eventID, outcome: outcome, unlockMethod: unlockMethod, dismissedAt: now)
             if outcome == .dismissed {
                 let blockedCount = RuleEngine.todayBlockedCount(in: store.state, at: now)
                 aftermathSummary = BreachAftermath(

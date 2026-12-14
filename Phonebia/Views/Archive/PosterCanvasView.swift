@@ -411,11 +411,15 @@ public struct PosterCanvasView: View {
                 .font(CinemaTheme.heroDisplay(10 * scale, weight: .regular))
                 .foregroundStyle(ink.opacity(0.72))
                 .tracking(1.0 * scale)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
 
             Text("\(poster.focusMinutes) MIN EXPOSED   ·   \(poster.blockedCount) IMPULSES DEFLECTED   ·   \(poster.soberPercent)% SOBER   ·   \(poster.rarity.editionCode)")
                 .font(CinemaTheme.heroDisplay(11 * scale, weight: .semibold))
                 .foregroundStyle(rarityAccent)
                 .tracking(0.8 * scale)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
         }
         .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
     }

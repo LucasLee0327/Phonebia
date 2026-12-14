@@ -115,7 +115,7 @@ public struct CinemaBreachOverlayView: View {
         }
         .sheet(isPresented: $showQRScanner) {
             QRCodeScannerView(expectedPayload: store.state.qrKeyConfig.qrPayload) {
-                coordinator.redeemActiveBreach(outcome: .dismissed)
+                coordinator.redeemActiveBreach(outcome: .dismissed, unlockMethod: "qrKey")
             }
         }
         .onReceive(ticker) { tick in
@@ -478,7 +478,7 @@ public struct CinemaBreachOverlayView: View {
         VStack(spacing: 12) {
             if showBreathing {
                 BreathingExerciseView(durationSeconds: 10) {
-                    coordinator.dismissActiveBreach(outcome: .dismissed)
+                    coordinator.dismissActiveBreach(outcome: .dismissed, unlockMethod: "breathing10s")
                 }
             } else {
                 Button {
@@ -498,7 +498,7 @@ public struct CinemaBreachOverlayView: View {
 
             Button {
                 HapticAlarmEngine.shared.playSuccessPulse()
-                coordinator.dismissActiveBreach(outcome: .dismissed)
+                coordinator.dismissActiveBreach(outcome: .dismissed, unlockMethod: "quickDismiss")
             } label: {
                 Text("放下手機，結束這顆 NG 鏡頭")
                     .frame(maxWidth: .infinity)
@@ -521,7 +521,7 @@ public struct CinemaBreachOverlayView: View {
                     durationSeconds: 30,
                     onUserEngaged: { silenceIfAutoMuteEnabled() }
                 ) {
-                    coordinator.dismissActiveBreach(outcome: .dismissed)
+                    coordinator.dismissActiveBreach(outcome: .dismissed, unlockMethod: "grounding30s")
                 }
             case .declare:
                 VStack(alignment: .leading, spacing: 12) {
@@ -544,7 +544,7 @@ public struct CinemaBreachOverlayView: View {
                     let valid = declaredIntent.trimmingCharacters(in: .whitespacesAndNewlines).count >= 4
                     Button {
                         HapticAlarmEngine.shared.playSuccessPulse()
-                        coordinator.dismissActiveBreach(outcome: .dismissed)
+                        coordinator.dismissActiveBreach(outcome: .dismissed, unlockMethod: "declareIntent")
                     } label: {
                         Text("確認宣告，回到原本片場")
                             .frame(maxWidth: .infinity)
@@ -581,7 +581,7 @@ public struct CinemaBreachOverlayView: View {
                         requiredCount: 3,
                         onUserEngaged: { silenceIfAutoMuteEnabled() }
                     ) {
-                        coordinator.redeemActiveBreach(outcome: .dismissed)
+                        coordinator.redeemActiveBreach(outcome: .dismissed, unlockMethod: "flashcards3")
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
@@ -624,7 +624,7 @@ public struct CinemaBreachOverlayView: View {
 
                 Button {
                     HapticAlarmEngine.shared.playSuccessPulse()
-                    coordinator.redeemActiveBreach(outcome: .dismissed)
+                    coordinator.redeemActiveBreach(outcome: .dismissed, unlockMethod: "redemptionPhrase")
                 } label: {
                     Text("撕除 NG 封條並停止警報")
                         .frame(maxWidth: .infinity)
@@ -714,7 +714,7 @@ public struct CinemaBreachOverlayView: View {
                                     guard ready else { return }
                                     if l4SlideOffset >= maxTravel * 0.85 {
                                         HapticAlarmEngine.shared.playSuccessPulse()
-                                        coordinator.redeemActiveBreach(outcome: .dismissed)
+                                        coordinator.redeemActiveBreach(outcome: .dismissed, unlockMethod: "l4Lifeline")
                                     } else {
                                         withAnimation(.spring()) { l4SlideOffset = 0 }
                                     }

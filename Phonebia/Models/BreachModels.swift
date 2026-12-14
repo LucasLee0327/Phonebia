@@ -30,6 +30,11 @@ public struct BreachEvent: Identifiable, Codable, Hashable, Sendable {
     public var dismissedAt: Date?
     public var ruleTitle: String
     public var outcome: BreachOutcome
+    public var escalationLevel: Int?
+    public var quoteCategoryRaw: String?
+    public var soundProfileRaw: String?
+    public var unlockMethod: String?
+    public var reboundedWithin30m: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -38,7 +43,12 @@ public struct BreachEvent: Identifiable, Codable, Hashable, Sendable {
         triggeredAt: Date = Date(),
         dismissedAt: Date? = nil,
         ruleTitle: String,
-        outcome: BreachOutcome = .dismissed
+        outcome: BreachOutcome = .dismissed,
+        escalationLevel: Int? = nil,
+        quoteCategoryRaw: String? = nil,
+        soundProfileRaw: String? = nil,
+        unlockMethod: String? = nil,
+        reboundedWithin30m: Bool? = nil
     ) {
         self.id = id
         self.appID = appID
@@ -47,6 +57,27 @@ public struct BreachEvent: Identifiable, Codable, Hashable, Sendable {
         self.dismissedAt = dismissedAt
         self.ruleTitle = ruleTitle
         self.outcome = outcome
+        self.escalationLevel = escalationLevel
+        self.quoteCategoryRaw = quoteCategoryRaw
+        self.soundProfileRaw = soundProfileRaw
+        self.unlockMethod = unlockMethod
+        self.reboundedWithin30m = reboundedWithin30m
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.appID = try container.decode(UUID.self, forKey: .appID)
+        self.appName = try container.decode(String.self, forKey: .appName)
+        self.triggeredAt = try container.decode(Date.self, forKey: .triggeredAt)
+        self.dismissedAt = try container.decodeIfPresent(Date.self, forKey: .dismissedAt)
+        self.ruleTitle = try container.decodeIfPresent(String.self, forKey: .ruleTitle) ?? "警戒規則"
+        self.outcome = try container.decodeIfPresent(BreachOutcome.self, forKey: .outcome) ?? .dismissed
+        self.escalationLevel = try container.decodeIfPresent(Int.self, forKey: .escalationLevel)
+        self.quoteCategoryRaw = try container.decodeIfPresent(String.self, forKey: .quoteCategoryRaw)
+        self.soundProfileRaw = try container.decodeIfPresent(String.self, forKey: .soundProfileRaw)
+        self.unlockMethod = try container.decodeIfPresent(String.self, forKey: .unlockMethod)
+        self.reboundedWithin30m = try container.decodeIfPresent(Bool.self, forKey: .reboundedWithin30m)
     }
 
     public var exposureSeconds: Int {

@@ -2,6 +2,14 @@ import Charts
 import SwiftUI
 
 public struct FilmArchiveInsightsView: View {
+    public init() {}
+
+    public var body: some View {
+        FestivalGalleryView()
+    }
+}
+
+private struct LegacyFilmArchiveUnusedView: View {
     @State private var store = PhonebiaStore.shared
     @State private var showSettingsSheet = false
     @State private var selectedPoster: CinemaPoster?

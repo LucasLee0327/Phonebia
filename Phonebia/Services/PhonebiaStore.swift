@@ -698,14 +698,31 @@ public final class PhonebiaStore {
         }
     }
 
-    public func recordBreachStart(app: MonitoredApp, ruleTitle: String, at date: Date = Date()) -> UUID {
+    public func recordBreachStart(
+        app: MonitoredApp,
+        ruleTitle: String,
+        escalationLevel: Int? = nil,
+        quoteCategoryRaw: String? = nil,
+        soundProfileRaw: String? = nil,
+        at date: Date = Date()
+    ) -> UUID {
+        if let prevIdx = state.breachHistory.indices.first(where: { state.breachHistory[$0].outcome != .bypassedForCall }) {
+            let delta = date.timeIntervalSince(state.breachHistory[prevIdx].triggeredAt)
+            if delta >= 0 && delta <= AdaptiveInterventionEngine.reboundWindowSeconds {
+                state.breachHistory[prevIdx].reboundedWithin30m = true
+            }
+        }
+
         let event = BreachEvent(
             appID: app.id,
             appName: app.name,
             triggeredAt: date,
             dismissedAt: nil,
             ruleTitle: ruleTitle,
-            outcome: .dismissed
+            outcome: .dismissed,
+            escalationLevel: escalationLevel,
+            quoteCategoryRaw: quoteCategoryRaw,
+            soundProfileRaw: soundProfileRaw
         )
         state.breachHistory.insert(event, at: 0)
         if state.breachHistory.count > 1000 {
@@ -715,10 +732,21 @@ public final class PhonebiaStore {
         return event.id
     }
 
-    public func finalizeBreach(id: UUID, outcome: BreachOutcome, dismissedAt: Date = Date()) {
+    public func finalizeBreach(
+        id: UUID,
+        outcome: BreachOutcome,
+        unlockMethod: String? = nil,
+        dismissedAt: Date = Date()
+    ) {
         guard let idx = state.breachHistory.firstIndex(where: { $0.id == id }) else { return }
         state.breachHistory[idx].dismissedAt = dismissedAt
         state.breachHistory[idx].outcome = outcome
+        if let unlockMethod {
+            state.breachHistory[idx].unlockMethod = unlockMethod
+        }
+        if state.breachHistory[idx].reboundedWithin30m == nil {
+            state.breachHistory[idx].reboundedWithin30m = (outcome == .escalatedToEmergency)
+        }
         save()
     }
 
@@ -799,6 +827,9 @@ public final class PhonebiaStore {
         for idx in state.cinemaArchive.posters.indices where state.cinemaArchive.posters[idx].isSeizedNG {
             state.cinemaArchive.posters[idx].isSeizedNG = false
             state.cinemaArchive.posters[idx].redeemedAt = now
+            if let asset = state.cinemaArchive.posters[idx].artworkAssetName {
+                state.cinemaArchive.discoveredArtworks.insert(asset)
+            }
         }
         save()
     }
@@ -1048,6 +1079,9 @@ public final class PhonebiaStore {
         )
         state.cinemaArchive.posters.removeAll { $0.dayKey == poster.dayKey }
         state.cinemaArchive.posters.insert(poster, at: 0)
+        if !poster.isSeizedNG, let asset = poster.artworkAssetName {
+            state.cinemaArchive.discoveredArtworks.insert(asset)
+        }
         if state.cinemaArchive.posters.count > 365 {
             state.cinemaArchive.posters = Array(state.cinemaArchive.posters.prefix(365))
         }
@@ -1056,6 +1090,13 @@ public final class PhonebiaStore {
     }
 
     public func seedPreviewArchiveIfEmptyForCIScreenshot(now: Date = Date()) {
+        state.cinemaArchive.discoveredArtworks.formUnion([
+            "poster_art_kodak_study",
+            "poster_art_midnight_window",
+            "poster_art_palme_gold",
+            "poster_art_nordic_fog",
+            "poster_art_nouvelle_vague"
+        ])
         if state.completedFocusReels.isEmpty {
             state.completedFocusReels.append(
                 CompletedFocusReel(

@@ -278,6 +278,7 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
     public var maxAlarmBurstSeconds: Double
     /// Backdrop opacity when customMedia is active (0.25...0.85)
     public var customMediaOpacity: Double
+    public var adaptiveLearningEnabled: Bool
 
     public init(
         theme: WarningTheme = .clinicalAudit,
@@ -310,7 +311,8 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         showTabloidHeadlines: Bool = true,
         autoSilenceOnEngagement: Bool = true,
         maxAlarmBurstSeconds: Double = 10.0,
-        customMediaOpacity: Double = 0.48
+        customMediaOpacity: Double = 0.48,
+        adaptiveLearningEnabled: Bool = true
     ) {
         self.theme = theme
         self.soundProfile = soundProfile
@@ -343,6 +345,7 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.autoSilenceOnEngagement = autoSilenceOnEngagement
         self.maxAlarmBurstSeconds = max(0.0, min(60.0, maxAlarmBurstSeconds))
         self.customMediaOpacity = max(0.25, min(0.85, customMediaOpacity))
+        self.adaptiveLearningEnabled = adaptiveLearningEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -385,6 +388,7 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.maxAlarmBurstSeconds = max(0.0, min(60.0, rawBurst))
         let rawOpacity = try container.decodeIfPresent(Double.self, forKey: .customMediaOpacity) ?? defaults.customMediaOpacity
         self.customMediaOpacity = max(0.25, min(0.85, rawOpacity))
+        self.adaptiveLearningEnabled = try container.decodeIfPresent(Bool.self, forKey: .adaptiveLearningEnabled) ?? defaults.adaptiveLearningEnabled
     }
 
     public func pickCustomMedia(from items: [CustomMediaItem], avoiding previousID: UUID? = nil) -> CustomMediaItem? {
