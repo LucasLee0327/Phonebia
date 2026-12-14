@@ -193,6 +193,39 @@ public enum RuleEngine {
         return (Double(total) / Double(state.usageRecords.count)) / 60.0
     }
 
+    public static func todayFocusMinutes(
+        in state: PhonebiaState,
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Int {
+        state.completedFocusReels
+            .filter { calendar.isDate($0.startedAt, inSameDayAs: date) }
+            .reduce(0) { $0 + $1.durationMinutes }
+    }
+
+    public static func todayFocusSessionCount(
+        in state: PhonebiaState,
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Int {
+        state.completedFocusReels
+            .filter { calendar.isDate($0.startedAt, inSameDayAs: date) }
+            .count
+    }
+
+    public static func todaySoberRatio(
+        in state: PhonebiaState,
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Double {
+        let focusSec = todayFocusMinutes(in: state, at: date, calendar: calendar) * 60
+        let distractionSec = todayTrackedUsageSeconds(in: state, at: date, calendar: calendar)
+        let startOfDay = calendar.startOfDay(for: date)
+        let elapsedDaySec = max(3600, Int(date.timeIntervalSince(startOfDay)))
+        let denominator = max(elapsedDaySec, focusSec + distractionSec)
+        return max(0.0, min(1.0, 1.0 - Double(distractionSec) / Double(denominator)))
+    }
+
     public static func hourlyBreachHistogram(
         in state: PhonebiaState,
         calendar: Calendar = .current

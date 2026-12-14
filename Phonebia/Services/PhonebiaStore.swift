@@ -136,6 +136,21 @@ public final class PhonebiaStore {
             state.quickLock = nil
             changed = true
         }
+        if let focus = state.activeFocusSession, focus.targetEndAt <= now {
+            let reel = CompletedFocusReel(
+                title: focus.title,
+                startedAt: focus.startedAt,
+                endedAt: focus.targetEndAt,
+                durationMinutes: focus.durationMinutes,
+                completedNormally: true
+            )
+            state.completedFocusReels.insert(reel, at: 0)
+            if state.completedFocusReels.count > 500 {
+                state.completedFocusReels = Array(state.completedFocusReels.prefix(500))
+            }
+            state.activeFocusSession = nil
+            changed = true
+        }
         if changed && saveIfChanged {
             save()
         }
@@ -663,6 +678,78 @@ public final class PhonebiaStore {
         return record
     }
 
+    // MARK: - Filming Focus Sessions & Cinema Profile
+
+    @discardableResult
+    public func startFilmingSession(
+        title: String,
+        durationMinutes: Int,
+        now: Date = Date()
+    ) -> FocusTimerSession {
+        pruneExpiredSessions(now: now, saveIfChanged: false)
+        let clamped = max(5, min(180, durationMinutes))
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTitle = trimmedTitle.isEmpty
+            ? "無題場次 #\(RuleEngine.todayFocusSessionCount(in: state, at: now) + 1)"
+            : trimmedTitle
+
+        let targetEndAt = now.addingTimeInterval(TimeInterval(clamped * 60))
+        let session = FocusTimerSession(
+            title: resolvedTitle,
+            startedAt: now,
+            targetEndAt: targetEndAt,
+            durationMinutes: clamped,
+            isActive: true
+        )
+        state.activeFocusSession = session
+        state.cinemaProfile.defaultFilmingMinutes = clamped
+        state.quickLock = QuickLockSession(
+            startedAt: now,
+            endsAt: targetEndAt,
+            appliesToAllApps: true,
+            targetAppIDs: []
+        )
+        save()
+        return session
+    }
+
+    @discardableResult
+    public func stopFilmingSessionEarly(now: Date = Date()) -> CompletedFocusReel? {
+        guard let focus = state.activeFocusSession else { return nil }
+        let elapsedSec = focus.elapsedSeconds(at: now)
+        state.activeFocusSession = nil
+        if let ql = state.quickLock, ql.endsAt == focus.targetEndAt {
+            state.quickLock = nil
+        }
+
+        var recordedReel: CompletedFocusReel?
+        if elapsedSec >= 60 {
+            let reel = CompletedFocusReel(
+                title: focus.title,
+                startedAt: focus.startedAt,
+                endedAt: now,
+                durationMinutes: max(1, elapsedSec / 60),
+                completedNormally: false
+            )
+            state.completedFocusReels.insert(reel, at: 0)
+            if state.completedFocusReels.count > 500 {
+                state.completedFocusReels = Array(state.completedFocusReels.prefix(500))
+            }
+            recordedReel = reel
+        }
+        save()
+        return recordedReel
+    }
+
+    public func updateUserBirthYear(_ year: Int?) {
+        if let year {
+            state.cinemaProfile.userBirthYear = max(1930, min(2020, year))
+        } else {
+            state.cinemaProfile.userBirthYear = nil
+        }
+        save()
+    }
+
     // MARK: - Onboarding & SideStore 7-Day Signature Tracker
 
     public func completeOnboarding() {
@@ -692,6 +779,7 @@ public final class PhonebiaStore {
         state.emergencyLogs.removeAll()
         state.usageRecords.removeAll()
         state.activeTrackedSession = nil
+        state.completedFocusReels.removeAll()
         save()
     }
 }

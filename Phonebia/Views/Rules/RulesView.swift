@@ -1,5 +1,11 @@
 import SwiftUI
 
+public enum RulesEmbeddedMode: Sendable {
+    case all
+    case appsAndWebsites
+    case schedules
+}
+
 public struct RulesView: View {
     @Environment(\.openURL) private var openURL
     @State private var store = PhonebiaStore.shared
@@ -11,88 +17,158 @@ public struct RulesView: View {
     @State private var lockErrorAlert = false
     @State private var showPasscodeSetup = false
 
-    public init() {}
+    public let embeddedMode: RulesEmbeddedMode?
+
+    public init(embeddedMode: RulesEmbeddedMode? = nil) {
+        self.embeddedMode = embeddedMode
+    }
 
     public var body: some View {
-        NavigationStack {
-            Group {
-                if store.requiresPasscodeForSettings {
-                    SettingsLockedOverlayView(sectionTitle: "RULES")
-                } else {
-                    ScrollView {
-                        VStack(spacing: 16) {
-                            if let banner = store.statusBannerMessage {
-                                syncToastBanner(banner)
-                            }
-                            automationConnectionCard
-                            callBypassCard
-                            monitoredAppsSection
-                            blockedWebsitesSection
-                            schedulesSection
+        if let mode = embeddedMode {
+            embeddedContent(mode: mode)
+                .sheet(isPresented: $showAddApp) {
+                    AddAppSheet()
+                }
+                .sheet(isPresented: $showAddWebsite) {
+                    AddWebsiteSheet()
+                }
+                .sheet(isPresented: $showNewSchedule) {
+                    ScheduleEditorSheet(existing: nil)
+                }
+                .sheet(item: $editingSchedule) { rule in
+                    ScheduleEditorSheet(existing: rule)
+                }
+                .sheet(isPresented: $showPasscodeSetup) {
+                    PasscodeSetupSheet()
+                }
+                .alert("規則已進入反作弊鎖定", isPresented: $lockErrorAlert) {
+                    Button("明白", role: .cancel) {}
+                } message: {
+                    Text("此排程目前處於 Lock-in 鎖定保護期間，結束前無法停用或刪除。")
+                }
+        } else {
+            NavigationStack {
+                Group {
+                    if store.requiresPasscodeForSettings {
+                        SettingsLockedOverlayView(sectionTitle: "RULES")
+                    } else {
+                        ScrollView {
+                            embeddedContent(mode: .all)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
                     }
                 }
-            }
-            .background(IndustrialTheme.background.ignoresSafeArea())
-            .navigationTitle("封鎖規則與名單")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        HapticAlarmEngine.shared.playHardwareClick()
-                        showPasscodeSetup = true
-                    } label: {
-                        Image(systemName: store.state.settingsLockEnabled ? "lock.fill" : "lock.open")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(store.state.settingsLockEnabled ? IndustrialTheme.signalOrange : IndustrialTheme.inkSecondary)
-                    }
-                }
-                if !store.requiresPasscodeForSettings {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button {
-                                showAddApp = true
-                            } label: {
-                                Label("選擇受控 App", systemImage: "plus.app")
-                            }
-                            Button {
-                                showAddWebsite = true
-                            } label: {
-                                Label("新增封鎖網站", systemImage: "globe.badge.chevron.backward")
-                            }
-                            Button {
-                                showNewSchedule = true
-                            } label: {
-                                Label("新增禁用時段", systemImage: "clock.badge.plus")
-                            }
+                .background(IndustrialTheme.background.ignoresSafeArea())
+                .navigationTitle("封鎖規則與名單")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            HapticAlarmEngine.shared.playHardwareClick()
+                            showPasscodeSetup = true
                         } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title3)
+                            Image(systemName: store.state.settingsLockEnabled ? "lock.fill" : "lock.open")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(store.state.settingsLockEnabled ? IndustrialTheme.signalOrange : IndustrialTheme.inkSecondary)
+                        }
+                    }
+                    if !store.requiresPasscodeForSettings {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu {
+                                Button {
+                                    showAddApp = true
+                                } label: {
+                                    Label("選擇受控 App", systemImage: "plus.app")
+                                }
+                                Button {
+                                    showAddWebsite = true
+                                } label: {
+                                    Label("新增封鎖網站", systemImage: "globe.badge.chevron.backward")
+                                }
+                                Button {
+                                    showNewSchedule = true
+                                } label: {
+                                    Label("新增禁用時段", systemImage: "clock.badge.plus")
+                                }
+                            } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.title3)
+                            }
                         }
                     }
                 }
+                .sheet(isPresented: $showAddApp) {
+                    AddAppSheet()
+                }
+                .sheet(isPresented: $showAddWebsite) {
+                    AddWebsiteSheet()
+                }
+                .sheet(isPresented: $showNewSchedule) {
+                    ScheduleEditorSheet(existing: nil)
+                }
+                .sheet(item: $editingSchedule) { rule in
+                    ScheduleEditorSheet(existing: rule)
+                }
+                .sheet(isPresented: $showPasscodeSetup) {
+                    PasscodeSetupSheet()
+                }
+                .alert("規則已進入反作弊鎖定", isPresented: $lockErrorAlert) {
+                    Button("明白", role: .cancel) {}
+                } message: {
+                    Text("此排程目前處於 Lock-in 鎖定保護期間，結束前無法停用或刪除。")
+                }
             }
-            .sheet(isPresented: $showAddApp) {
-                AddAppSheet()
+        }
+    }
+
+    @ViewBuilder
+    private func embeddedContent(mode: RulesEmbeddedMode) -> some View {
+        VStack(spacing: 16) {
+            if mode == .all || mode == .appsAndWebsites {
+                if let banner = store.statusBannerMessage {
+                    syncToastBanner(banner)
+                }
+                automationConnectionCard
+                callBypassCard
+                monitoredAppsSection
+                blockedWebsitesSection
             }
-            .sheet(isPresented: $showAddWebsite) {
-                AddWebsiteSheet()
+            if mode == .all || mode == .schedules {
+                if mode == .schedules {
+                    quickLockControlCard
+                }
+                schedulesSection
             }
-            .sheet(isPresented: $showNewSchedule) {
-                ScheduleEditorSheet(existing: nil)
-            }
-            .sheet(item: $editingSchedule) { rule in
-                ScheduleEditorSheet(existing: rule)
-            }
-            .sheet(isPresented: $showPasscodeSetup) {
-                PasscodeSetupSheet()
-            }
-            .alert("規則已進入反作弊鎖定", isPresented: $lockErrorAlert) {
-                Button("明白", role: .cancel) {}
-            } message: {
-                Text("此排程目前處於 Lock-in 鎖定保護期間，結束前無法停用或刪除。")
+        }
+    }
+
+    private var quickLockControlCard: some View {
+        let activeQL = store.state.quickLock?.endsAt ?? .distantPast > Date()
+        return CelluloidCard(borderColor: activeQL ? CinemaTheme.kodakGold.opacity(0.6) : CinemaTheme.hairline) {
+            VStack(alignment: .leading, spacing: 10) {
+                ReelSectionHeader("LOCK", title: "即時專注鎖定（Quick Lock）")
+                Text(activeQL ? "目前正處於即時專注鎖定中，所有受控 App 均已強制警戒。" : "需要立即封鎖所有受控 App 一段時間？可直接啟動即時鎖定。")
+                    .font(.caption)
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                Button {
+                    HapticAlarmEngine.shared.playHardwareClick()
+                    if activeQL {
+                        store.clearQuickLock()
+                    } else {
+                        router.presentQuickLockSheet = true
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: activeQL ? "lock.open.fill" : "lock.fill")
+                        Text(activeQL ? "解除目前即時鎖定" : "設定即時專注鎖定")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CinemaActionButtonStyle(
+                    fill: activeQL ? CinemaTheme.elevatedReel : CinemaTheme.kodakGold,
+                    foreground: activeQL ? CinemaTheme.ivoryInk : CinemaTheme.cinemaObsidian
+                ))
             }
         }
     }

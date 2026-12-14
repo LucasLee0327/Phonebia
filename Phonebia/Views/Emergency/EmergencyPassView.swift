@@ -9,9 +9,12 @@ public struct EmergencyPassView: View {
         case passIssued(UUID)
     }
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var store = PhonebiaStore.shared
     @State private var router = AppRouter.shared
+
+    public let isPresentedAsSheet: Bool
 
     @State private var selectedAppID: UUID?
     @State private var selectedReason: String = EmergencyConfig.presetReasons[0]
@@ -28,7 +31,9 @@ public struct EmergencyPassView: View {
     private let timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     @State private var lastWholeSecondTick: Date = Date()
 
-    public init() {}
+    public init(isPresentedAsSheet: Bool = false) {
+        self.isPresentedAsSheet = isPresentedAsSheet
+    }
 
     public var body: some View {
         NavigationStack {
@@ -54,6 +59,14 @@ public struct EmergencyPassView: View {
             .navigationTitle("無聲緊急通道")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if isPresentedAsSheet {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("關閉") {
+                            router.emergencyFromActiveBreach = false
+                            dismiss()
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         HapticAlarmEngine.shared.playHardwareClick()

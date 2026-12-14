@@ -2,31 +2,25 @@ import Foundation
 import Observation
 
 public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
-    case monitor = 0
-    case rules = 1
-    case emergency = 2
-    case studio = 3
-    case insights = 4
+    case studio = 0
+    case defense = 1
+    case archive = 2
 
     public var id: Int { rawValue }
 
     public var title: String {
         switch self {
-        case .monitor: return "監控"
-        case .rules: return "規則"
-        case .emergency: return "緊急"
-        case .studio: return "警報"
-        case .insights: return "紀錄"
+        case .studio: return "今日片場"
+        case .defense: return "防線與工具"
+        case .archive: return "影展與洞察"
         }
     }
 
     public var symbolName: String {
         switch self {
-        case .monitor: return "dot.radiowaves.left.and.right"
-        case .rules: return "clock.badge.exclamationmark"
-        case .emergency: return "key.radiowaves.forward"
-        case .studio: return "waveform.path.ecg"
-        case .insights: return "chart.bar.xaxis"
+        case .studio: return "film.stack.fill"
+        case .defense: return "shield.lefthalf.filled"
+        case .archive: return "photo.on.rectangle.angled"
         }
     }
 }
@@ -36,9 +30,10 @@ public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
 public final class AppRouter {
     public static let shared = AppRouter()
 
-    public var selectedTab: RootTab = .monitor
+    public var selectedTab: RootTab = .studio
     public var emergencyPreselectedAppID: UUID?
     public var emergencyFromActiveBreach: Bool = false
+    public var presentEmergencySheet: Bool = false
     public var presentOnboardingWizard: Bool = false
     public var presentQuickLockSheet: Bool = false
 
@@ -50,7 +45,7 @@ public final class AppRouter {
         AlarmAudioEngine.shared.stop(restoreVolume: true)
         emergencyPreselectedAppID = appID
         emergencyFromActiveBreach = false
-        selectedTab = .emergency
+        presentEmergencySheet = true
     }
 
     public func routeToEmergencyPassFromBreach(forAppID appID: UUID?) {
@@ -58,7 +53,7 @@ public final class AppRouter {
         AlarmAudioEngine.shared.stop(restoreVolume: true)
         emergencyPreselectedAppID = appID
         emergencyFromActiveBreach = true
-        selectedTab = .emergency
+        presentEmergencySheet = true
     }
 
     public func handleDeepLink(_ url: URL) {

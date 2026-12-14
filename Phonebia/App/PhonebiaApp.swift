@@ -14,7 +14,8 @@ public struct PhonebiaApp: App {
     public var body: some Scene {
         WindowGroup {
             RootTabView()
-                .tint(IndustrialTheme.signalOrange)
+                .tint(CinemaTheme.kodakGold)
+                .preferredColorScheme(.dark)
                 .onOpenURL { url in
                     router.handleDeepLink(url)
                 }
@@ -24,6 +25,9 @@ public struct PhonebiaApp: App {
                 }
                 .fullScreenCover(item: $coordinator.aftermathSummary) { summary in
                     CalmAftermathView(summary: summary)
+                }
+                .sheet(isPresented: $router.presentEmergencySheet) {
+                    EmergencyPassView(isPresentedAsSheet: true)
                 }
                 .sheet(isPresented: $router.presentOnboardingWizard) {
                     ShortcutsWizardView()

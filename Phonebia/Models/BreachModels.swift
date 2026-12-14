@@ -219,6 +219,9 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
     public var escalationState: EscalationState
     public var activeTrackedSession: TrackedAppSession?
     public var usageRecords: [AppUsageRecord]
+    public var activeFocusSession: FocusTimerSession?
+    public var completedFocusReels: [CompletedFocusReel]
+    public var cinemaProfile: CinemaProfileState
 
     public init(
         schemaVersion: Int = 3,
@@ -245,7 +248,10 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         allowAccessDuringCalls: Bool = true,
         escalationState: EscalationState = EscalationState(),
         activeTrackedSession: TrackedAppSession? = nil,
-        usageRecords: [AppUsageRecord] = []
+        usageRecords: [AppUsageRecord] = [],
+        activeFocusSession: FocusTimerSession? = nil,
+        completedFocusReels: [CompletedFocusReel] = [],
+        cinemaProfile: CinemaProfileState = CinemaProfileState()
     ) {
         self.schemaVersion = schemaVersion
         self.monitoredApps = monitoredApps
@@ -272,6 +278,9 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.escalationState = escalationState
         self.activeTrackedSession = activeTrackedSession
         self.usageRecords = usageRecords
+        self.activeFocusSession = activeFocusSession
+        self.completedFocusReels = completedFocusReels
+        self.cinemaProfile = cinemaProfile
     }
 
     public init(from decoder: Decoder) throws {
@@ -301,6 +310,9 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.escalationState = try container.decodeIfPresent(EscalationState.self, forKey: .escalationState) ?? EscalationState()
         self.activeTrackedSession = try container.decodeIfPresent(TrackedAppSession.self, forKey: .activeTrackedSession)
         self.usageRecords = try container.decodeIfPresent([AppUsageRecord].self, forKey: .usageRecords) ?? []
+        self.activeFocusSession = try container.decodeIfPresent(FocusTimerSession.self, forKey: .activeFocusSession)
+        self.completedFocusReels = try container.decodeIfPresent([CompletedFocusReel].self, forKey: .completedFocusReels) ?? []
+        self.cinemaProfile = try container.decodeIfPresent(CinemaProfileState.self, forKey: .cinemaProfile) ?? CinemaProfileState()
     }
 
     public static func seededDefault(now: Date = Date()) -> PhonebiaState {
