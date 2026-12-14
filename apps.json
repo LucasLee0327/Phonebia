@@ -19,6 +19,15 @@
       "versions": [
         {
           "version": "2.0.0",
+          "buildVersion": "24",
+          "date": "2026-12-14",
+          "localizedDescription": "feat(phase6): add 4-tab layout, 15-artwork Nano Banana poster atlas, offline adaptive escalation, behavior insights, and Year in Review",
+          "downloadURL": "https://github.com/LucasLee0327/Phonebia/releases/download/v2.0.0-b24/Phonebia-unsigned.ipa",
+          "size": 8350958,
+          "minOSVersion": "18.0"
+        },
+        {
+          "version": "2.0.0",
           "buildVersion": "23",
           "date": "2026-12-14",
           "localizedDescription": "fix(ux): eliminate StatusLED layout pulse, add cooling-off auto-silence & meeting mode, and redesign AlarmStudioView",
