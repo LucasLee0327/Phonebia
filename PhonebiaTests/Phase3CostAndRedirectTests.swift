@@ -6,12 +6,12 @@ import ZIPFoundation
 
 final class Phase3CostAndRedirectTests: XCTestCase {
     func testRFC4180CSVWithQuotedCommasNewlinesAndBig5Encoding() throws {
-        let csvText = """
-        "Front","Back"
-        "Beta-blockers, ""non-selective""","Line 1: Propranolol\nLine 2: Nadolol"
-        "ACE inhibitor","Lisinopril"
-        "ACE inhibitor","Lisinopril"
-        """
+        let csvText = [
+            "\"Front\",\"Back\"",
+            "\"Beta-blockers, \"\"non-selective\"\"\",\"Line 1: Propranolol\nLine 2: Nadolol\"",
+            "\"ACE inhibitor\",\"Lisinopril\"",
+            "\"ACE inhibitor\",\"Lisinopril\""
+        ].joined(separator: "\n")
         let utf8Result = try FlashcardImporter.parseCSVData(Data(csvText.utf8), deckName: "Pharmacology")
         XCTAssertEqual(utf8Result.cards.count, 2)
         XCTAssertEqual(utf8Result.skippedDuplicates, 1)
@@ -36,26 +36,26 @@ final class Phase3CostAndRedirectTests: XCTestCase {
     }
 
     func testMarkdownAndDelimitedTextParsingWithHTMLStrippingAndDedup() throws {
-        let md = """
-        # Cardiology Notes
-        Troponin I :: Myocardial injury marker
-        BNP >> Heart failure biomarker
-        Troponin I :: Myocardial injury marker
-        Q: 什麼是 Beck's triad？
-        A: 低血壓、頸靜脈怒張、心音低沉
-        """
+        let md = [
+            "# Cardiology Notes",
+            "Troponin I :: Myocardial injury marker",
+            "BNP >> Heart failure biomarker",
+            "Troponin I :: Myocardial injury marker",
+            "Q: 什麼是 Beck's triad？",
+            "A: 低血壓、頸靜脈怒張、心音低沉"
+        ].joined(separator: "\n")
         let mdResult = try FlashcardImporter.parseMarkdown(md, deckName: "Obsidian Cardio")
         XCTAssertEqual(mdResult.cards.count, 3)
         XCTAssertEqual(mdResult.skippedDuplicates, 1)
         XCTAssertEqual(mdResult.cards[2].front, "什麼是 Beck's triad？")
         XCTAssertEqual(mdResult.cards[2].back, "低血壓、頸靜脈怒張、心音低沉")
 
-        let txt = """
-        #separator:tab
-        #html:true
-        <b>Metformin</b>[sound:met.mp3]\tFirst-line T2DM<br>Avoid if eGFR &lt; 30
-        <b>Metformin</b>\tFirst-line T2DM<br>Avoid if eGFR &lt; 30
-        """
+        let txt = [
+            "#separator:tab",
+            "#html:true",
+            "<b>Metformin</b>[sound:met.mp3]\tFirst-line T2DM<br>Avoid if eGFR &lt; 30",
+            "<b>Metformin</b>\tFirst-line T2DM<br>Avoid if eGFR &lt; 30"
+        ].joined(separator: "\n")
         let txtResult = try FlashcardImporter.parseDelimitedText(txt, delimiter: nil, deckName: "Endocrine")
         XCTAssertEqual(txtResult.cards.count, 1)
         XCTAssertEqual(txtResult.skippedDuplicates, 1)
@@ -77,12 +77,12 @@ final class Phase3CostAndRedirectTests: XCTestCase {
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open(dbURL.path, &db), SQLITE_OK)
         XCTAssertEqual(sqlite3_exec(db, "CREATE TABLE notes (guid TEXT, flds TEXT);", nil, nil, nil), SQLITE_OK)
-        let insertSQL = """
-        INSERT INTO notes (guid, flds) VALUES
-        ('guid-1', '<img src="ecg.png"> STEMI\u{001f}ST-elevation myocardial infarction'),
-        ('guid-1', '<img src="ecg.png"> STEMI\u{001f}Duplicate row'),
-        ('guid-2', 'NSTEMI[sound:clip.mp3]\u{001f}Non-ST elevation MI');
-        """
+        let insertSQL = [
+            "INSERT INTO notes (guid, flds) VALUES",
+            "('guid-1', '<img src=\"ecg.png\"> STEMI\u{001f}ST-elevation myocardial infarction'),",
+            "('guid-1', '<img src=\"ecg.png\"> STEMI\u{001f}Duplicate row'),",
+            "('guid-2', 'NSTEMI[sound:clip.mp3]\u{001f}Non-ST elevation MI');"
+        ].joined(separator: "\n")
         XCTAssertEqual(sqlite3_exec(db, insertSQL, nil, nil, nil), SQLITE_OK)
         sqlite3_close(db)
 
