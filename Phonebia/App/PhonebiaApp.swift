@@ -46,6 +46,7 @@ public struct PhonebiaApp: App {
                         PassEnforcementService.shared.syncActivePasses()
                         coordinator.handleSceneDidBecomeActive()
                         LearningRedirectService.shared.evaluateReturnOnActive(store: store)
+                        consumePendingWidgetControlCommandIfPresent()
                     case .background:
                         coordinator.handleSceneDidEnterBackground()
                     default:
@@ -54,6 +55,7 @@ public struct PhonebiaApp: App {
                 }
                 .onAppear {
                     applyCIPreviewScreenIfRequested()
+                    consumePendingWidgetControlCommandIfPresent()
                 }
                 .task {
                     guard !ProcessInfo.processInfo.arguments.contains("--preview-screen") else {
@@ -65,6 +67,18 @@ public struct PhonebiaApp: App {
                         expirationDate: signatureInfo.expirationDate
                     )
                 }
+        }
+    }
+
+    @MainActor
+    private func consumePendingWidgetControlCommandIfPresent() {
+        guard let command = PendingControlCommand.consumeIfFresh() else { return }
+        if command.action == "startFilming" {
+            router.selectedTab = .studio
+            if let existing = store.state.activeFocusSession, !existing.isExpired() {
+                return
+            }
+            _ = store.startFilmingSession(title: "", durationMinutes: command.durationMinutes)
         }
     }
 

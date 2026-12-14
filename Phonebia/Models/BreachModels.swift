@@ -213,6 +213,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
     public var universalShortcutConfigured: Bool
     public var autoRegisterDetectedApps: Bool
     public var lastDetectedAppName: String?
+    public var lastShortcutHeartbeatAt: Date?
     public var safariAutoTriggerAlarm: Bool
     public var lastSafariSyncedAt: Date?
     public var allowAccessDuringCalls: Bool
@@ -253,6 +254,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         universalShortcutConfigured: Bool = false,
         autoRegisterDetectedApps: Bool = true,
         lastDetectedAppName: String? = nil,
+        lastShortcutHeartbeatAt: Date? = nil,
         safariAutoTriggerAlarm: Bool = true,
         lastSafariSyncedAt: Date? = nil,
         allowAccessDuringCalls: Bool = true,
@@ -292,6 +294,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.universalShortcutConfigured = universalShortcutConfigured
         self.autoRegisterDetectedApps = autoRegisterDetectedApps
         self.lastDetectedAppName = lastDetectedAppName
+        self.lastShortcutHeartbeatAt = lastShortcutHeartbeatAt
         self.safariAutoTriggerAlarm = safariAutoTriggerAlarm
         self.lastSafariSyncedAt = lastSafariSyncedAt
         self.allowAccessDuringCalls = allowAccessDuringCalls
@@ -334,6 +337,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.universalShortcutConfigured = try container.decodeIfPresent(Bool.self, forKey: .universalShortcutConfigured) ?? false
         self.autoRegisterDetectedApps = try container.decodeIfPresent(Bool.self, forKey: .autoRegisterDetectedApps) ?? true
         self.lastDetectedAppName = try container.decodeIfPresent(String.self, forKey: .lastDetectedAppName)
+        self.lastShortcutHeartbeatAt = try container.decodeIfPresent(Date.self, forKey: .lastShortcutHeartbeatAt)
         self.safariAutoTriggerAlarm = try container.decodeIfPresent(Bool.self, forKey: .safariAutoTriggerAlarm) ?? true
         self.lastSafariSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSafariSyncedAt)
         self.allowAccessDuringCalls = try container.decodeIfPresent(Bool.self, forKey: .allowAccessDuringCalls) ?? true

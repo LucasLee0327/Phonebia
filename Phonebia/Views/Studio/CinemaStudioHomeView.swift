@@ -123,6 +123,9 @@ public struct CinemaStudioHomeView: View {
         if !store.hasAnyShortcutSetup {
             return "\(enabledAppsCount) APPS · 待連動捷徑 ›"
         }
+        if case .staleNeedsCheck(let days) = store.shortcutHealthStatus(now: now) {
+            return "\(days)d 未收心跳 · 建議檢查 ›"
+        }
         if isFilming {
             return "\(enabledAppsCount) APPS LOCKED"
         }
@@ -132,7 +135,13 @@ public struct CinemaStudioHomeView: View {
     // MARK: - Editorial Telemetry Header (No Toolbar Truncation, Truthful Readiness)
 
     private var statusTelemetryStrip: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let needsAttention: Bool = {
+            if !store.hasAnyShortcutSetup { return true }
+            if case .staleNeedsCheck = store.shortcutHealthStatus(now: now) { return true }
+            return false
+        }()
+
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 StatusLED(
                     color: statusLEDColor,
@@ -146,7 +155,7 @@ public struct CinemaStudioHomeView: View {
 
                 Spacer()
 
-                if !store.hasAnyShortcutSetup {
+                if needsAttention {
                     Button {
                         HapticAlarmEngine.shared.playHardwareClick()
                         router.presentOnboardingWizard = true

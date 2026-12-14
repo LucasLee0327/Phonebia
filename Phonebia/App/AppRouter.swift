@@ -120,6 +120,19 @@ public final class AppRouter {
         case "wizard":
             presentOnboardingWizard = true
 
+        case "studio":
+            selectedTab = .studio
+
+        case "action":
+            selectedTab = .studio
+            let minutesParam = components?.queryItems?.first(where: { $0.name == "minutes" })?.value
+            let requestedMinutes = minutesParam.flatMap(Int.init) ?? store.state.cinemaProfile.defaultFilmingMinutes
+            let clamped = max(5, min(180, requestedMinutes))
+            if let existing = store.state.activeFocusSession, !existing.isExpired() {
+                break
+            }
+            _ = store.startFilmingSession(title: "", durationMinutes: clamped)
+
         default:
             break
         }

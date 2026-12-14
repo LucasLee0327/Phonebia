@@ -16,10 +16,32 @@ public final class PhonebiaStore {
         state.settingsLockEnabled && state.settingsPasscodeHash != nil && !isSettingsUnlocked
     }
 
+    public enum ShortcutHealthStatus: Equatable, Sendable {
+        case unconfigured
+        case healthy
+        case staleNeedsCheck(daysSinceLastHeartbeat: Int)
+    }
+
     public var hasAnyShortcutSetup: Bool {
         state.universalShortcutConfigured || state.monitoredApps.contains {
             $0.shortcutConfigured || $0.lastInterceptedAt != nil
         }
+    }
+
+    /// Returns `.staleNeedsCheck` ONLY when shortcuts were previously configured, at least one monitored
+    /// app is actively enabled, and we have a recorded heartbeat baseline older than 72 hours.
+    public func shortcutHealthStatus(now: Date = Date()) -> ShortcutHealthStatus {
+        guard hasAnyShortcutSetup else { return .unconfigured }
+        let hasActiveTargets = state.monitoredApps.contains(where: \.isEnabled)
+        guard hasActiveTargets else { return .healthy }
+        guard let lastHeartbeat = state.lastShortcutHeartbeatAt else { return .healthy }
+
+        let elapsed = now.timeIntervalSince(lastHeartbeat)
+        if elapsed >= 3 * 24 * 3600 {
+            let days = max(3, Int(elapsed / 86_400))
+            return .staleNeedsCheck(daysSinceLastHeartbeat: days)
+        }
+        return .healthy
     }
 
     private let fileURL: URL
@@ -123,6 +145,34 @@ public final class PhonebiaStore {
         } else {
             lastPersistError = nil
         }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            syncWidgetSnapshot()
+        }
+    }
+
+    public func syncWidgetSnapshot(now: Date = Date()) {
+        let snap = buildWidgetSnapshot(now: now)
+        WidgetSharedSnapshot.save(snap)
+    }
+
+    public func buildWidgetSnapshot(now: Date = Date()) -> WidgetSharedSnapshot {
+        let activeFocus = state.activeFocusSession.flatMap { $0.targetEndAt > now ? $0 : nil }
+        let activePass = state.activePasses.first { $0.isActive(at: now) }
+        return WidgetSharedSnapshot(
+            updatedAt: now,
+            todayFocusMinutes: RuleEngine.todayFocusMinutes(in: state, at: now),
+            todayFocusSessions: RuleEngine.todayFocusSessionCount(in: state, at: now),
+            todayBlockedCount: RuleEngine.todayBlockedCount(in: state, at: now),
+            todaySoberPercent: Int(round(RuleEngine.todaySoberRatio(in: state, at: now) * 100)),
+            enabledAppCount: state.monitoredApps.filter(\.isEnabled).count,
+            hasShortcutSetup: hasAnyShortcutSetup,
+            activeFilmingTitle: activeFocus?.title,
+            activeFilmingStart: activeFocus?.startedAt,
+            activeFilmingEnd: activeFocus?.targetEndAt,
+            activePassAppName: activePass?.appName,
+            activePassEnd: activePass?.expiresAt,
+            hourlyFocusMinutes: FilmStripCalculator.hourlyFocusMinutes(in: state, on: now)
+        )
     }
 
     public func pruneExpiredSessions(now: Date = Date(), saveIfChanged: Bool = true) {
@@ -149,6 +199,8 @@ public final class PhonebiaStore {
                 state.completedFocusReels = Array(state.completedFocusReels.prefix(500))
             }
             state.activeFocusSession = nil
+            LiveActivityManager.shared.endAllFilmingActivities()
+            AlarmKitScheduler.shared.cancelFilmingCompletion()
             changed = true
         }
         let decayed = EscalationEngine.applyingDecay(to: state.escalationState, at: now)
@@ -246,6 +298,7 @@ public final class PhonebiaStore {
 
         state.universalShortcutConfigured = true
         state.lastDetectedAppName = trimmed
+        state.lastShortcutHeartbeatAt = date
 
         if let existing = findApp(named: trimmed),
            let idx = state.monitoredApps.firstIndex(where: { $0.id == existing.id }) {
@@ -476,10 +529,16 @@ public final class PhonebiaStore {
             state.emergencyLogs = Array(state.emergencyLogs.prefix(500))
         }
         save()
+        Task {
+            _ = await AlarmKitScheduler.shared.schedulePassExpiry(pass: pass)
+        }
         return pass
     }
 
     public func revokeEmergencyPass(id: UUID) {
+        if let existing = state.activePasses.first(where: { $0.id == id }) {
+            AlarmKitScheduler.shared.cancelPassExpiry(appID: existing.appID)
+        }
         state.activePasses.removeAll { $0.id == id }
         save()
     }
@@ -758,6 +817,13 @@ public final class PhonebiaStore {
             targetAppIDs: []
         )
         save()
+        LiveActivityManager.shared.startFilmingActivity(
+            session: session,
+            lockedAppCount: state.monitoredApps.filter(\.isEnabled).count
+        )
+        Task {
+            _ = await AlarmKitScheduler.shared.scheduleFilmingCompletion(session: session)
+        }
         return session
     }
 
@@ -769,6 +835,8 @@ public final class PhonebiaStore {
         if let ql = state.quickLock, ql.endsAt == focus.targetEndAt {
             state.quickLock = nil
         }
+        LiveActivityManager.shared.endAllFilmingActivities()
+        AlarmKitScheduler.shared.cancelFilmingCompletion()
 
         var recordedReel: CompletedFocusReel?
         if elapsedSec >= 60 {

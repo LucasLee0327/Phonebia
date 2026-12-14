@@ -30,6 +30,7 @@ targets:
         excludes:
           - "Info.plist"
           - "Phonebia.entitlements"
+      - path: PhonebiaShared
     settings:
       base:
         PRODUCT_NAME: Phonebia
@@ -52,6 +53,9 @@ targets:
       - target: PhonebiaSafariExtension
         embed: true
         codeSign: false
+      - target: PhonebiaWidgets
+        embed: true
+        codeSign: false
 
   PhonebiaSafariExtension:
     type: app-extension
@@ -65,6 +69,31 @@ targets:
         PRODUCT_NAME: PhonebiaSafariExtension
         PRODUCT_BUNDLE_IDENTIFIER: com.phonebia.app.safari-extension
         INFOPLIST_FILE: PhonebiaSafariExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "10"
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_IDENTITY: ""
+
+  PhonebiaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PhonebiaWidgets
+        excludes:
+          - "Info.plist"
+          - "PhonebiaWidgets.entitlements"
+      - path: PhonebiaShared
+    settings:
+      base:
+        PRODUCT_NAME: PhonebiaWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.phonebia.app.widgets
+        INFOPLIST_FILE: PhonebiaWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: PhonebiaWidgets/PhonebiaWidgets.entitlements
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: "2.0.0"
         CURRENT_PROJECT_VERSION: "10"

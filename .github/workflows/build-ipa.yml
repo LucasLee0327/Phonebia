@@ -150,9 +150,11 @@ jobs:
           assert len(schemes) <= 50, f'Too many URL schemes: {len(schemes)}'
           print(f'Verified LSApplicationQueriesSchemes count = {len(schemes)} <= 50')
           "
-          echo "=== Verifying Safari Extension Bundle ==="
+          echo "=== Verifying Safari & Widgets Extensions ==="
           test -f build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/manifest.json
           plutil -p build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/Info.plist | grep -q "com.apple.Safari.web-extension"
+          test -d build/Payload/Phonebia.app/PlugIns/PhonebiaWidgets.appex
+          plutil -p build/Payload/Phonebia.app/PlugIns/PhonebiaWidgets.appex/Info.plist | grep -q "com.apple.widgetkit-extension"
           cd build
           zip -qr Phonebia-unsigned.ipa Payload
           cd ..

@@ -201,21 +201,38 @@ public struct RulesView: View {
 
     private var automationConnectionBanner: some View {
         let isReady = store.hasAnyShortcutSetup
+        let health = store.shortcutHealthStatus()
+        let staleDays: Int? = {
+            if case .staleNeedsCheck(let days) = health { return days }
+            return nil
+        }()
+
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 StatusLED(
-                    color: isReady ? CinemaTheme.patinaGreen : CinemaTheme.kodakGold,
-                    pulsing: !isReady,
+                    color: (isReady && staleDays == nil) ? CinemaTheme.patinaGreen : CinemaTheme.kodakGold,
+                    pulsing: !isReady || staleDays != nil,
                     size: 7
                 )
-                Text(isReady ? "SHORTCUT ARMED · 通用自動攔截已連動" : "ACTION REQUIRED · 尚未連動 iOS 捷徑")
-                    .font(CinemaTheme.eyebrow(10, weight: .bold))
-                    .foregroundStyle(isReady ? CinemaTheme.patinaGreen : CinemaTheme.kodakGold)
-                    .tracking(1.1)
+                Text(
+                    !isReady
+                    ? "ACTION REQUIRED · 尚未連動 iOS 捷徑"
+                    : (staleDays != nil
+                       ? "CHECKUP · 已 \(staleDays!) 天未收到捷徑心跳"
+                       : "SHORTCUT ARMED · 通用自動攔截已連動")
+                )
+                .font(CinemaTheme.eyebrow(10, weight: .bold))
+                .foregroundStyle((isReady && staleDays == nil) ? CinemaTheme.patinaGreen : CinemaTheme.kodakGold)
+                .tracking(1.1)
             }
 
             if !isReady {
                 Text("側載版本需透過全機唯一 1 條 iOS「捷徑自動化」監聽開啟 App，完成後下方開關即即時生效。")
+                    .font(CinemaTheme.body(13, weight: .regular))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                    .lineSpacing(3)
+            } else if let staleDays {
+                Text("距離上次收到捷徑觸發心跳已超過 \(staleDays) 天；若系統更新或關閉了自動化，建議進行實機心跳驗證。")
                     .font(CinemaTheme.body(13, weight: .regular))
                     .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     .lineSpacing(3)
@@ -226,8 +243,12 @@ public struct RulesView: View {
                 router.presentOnboardingWizard = true
             } label: {
                 HStack {
-                    Text(isReady ? "檢查通用捷徑與最近觸發狀態" : "60 秒完成唯一 1 條通用捷徑設定")
-                        .font(CinemaTheme.body(14, weight: .semibold))
+                    Text(
+                        !isReady
+                        ? "60 秒完成唯一 1 條通用捷徑設定"
+                        : (staleDays != nil ? "開啟捷徑精靈驗證實機心跳" : "檢查通用捷徑與最近觸發狀態")
+                    )
+                    .font(CinemaTheme.body(14, weight: .semibold))
                     Spacer()
                     Image(systemName: "arrow.right")
                         .font(.caption.weight(.semibold))

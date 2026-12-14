@@ -1,23 +1,72 @@
+import Combine
 import SwiftUI
 
 public struct ShortcutsWizardView: View {
+    private enum AutomationStep: Int, CaseIterable, Identifiable {
+        case trigger = 1
+        case currentApp = 2
+        case checkAccess = 3
+        case triggerAlarm = 4
+
+        var id: Int { rawValue }
+
+        var code: String { "0\(rawValue)" }
+
+        var shortLabel: String {
+            switch self {
+            case .trigger: return "觸發"
+            case .currentApp: return "取得 App"
+            case .checkAccess: return "檢查規則"
+            case .triggerAlarm: return "攔截警報"
+            }
+        }
+
+        var detailText: String {
+            switch self {
+            case .trigger:
+                return "點右上「新增自動化」→ 選「App」→ 一次勾選所有想管的 App（如 Instagram、Facebook、Threads）→ 勾「已開啟」＋「立即執行」→ 下一步。"
+            case .currentApp:
+                return "點「新增空白自動化」→ 加入動作「取得目前的 App」（iOS 18.2+ 內建）。"
+            case .checkAccess:
+                return "加入「檢查 Phonebia 是否應攔截 App」→ 將「目前開啟的 App 名稱」設為上一步取得的「目前的 App」。"
+            case .triggerAlarm:
+                return "加入「如果 (If)」：條件設「檢查結果 為 是」→ 裡面放入「啟動 Phonebia 警報攔截畫面」（參數皆可留空），「否則」留空即完成！"
+            }
+        }
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var store = PhonebiaStore.shared
     @State private var coordinator = AlarmCoordinator.shared
+
+    @State private var activeStepIndex: Int = 0
+    @State private var verificationRequestedAt: Date?
+    @State private var verificationSucceeded: Bool = false
+    @State private var showStrictExpiryDetails: Bool = false
+
+    private let flowTimer = Timer.publish(every: 2.2, on: .main, in: .common).autoconnect()
 
     public init() {}
 
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    connectionStatusCard
-                    universalStepsCard
-                    strictExpiryCard
-                    autoSyncOptionsCard
-                    safariExtensionCard
-                    proTipsCard
+                VStack(alignment: .leading, spacing: 24) {
+                    connectionStatusSection
+                    EditorialRule()
+                    interactiveFlowVisualizerSection
+                    EditorialRule()
+                    liveHeartbeatVerificationSection
+                    EditorialRule()
+                    autoSyncOptionsSection
+                    EditorialRule()
+                    safariExtensionSection
+                    EditorialRule()
+                    strictExpiryDisclosureSection
 
                     Button {
                         HapticAlarmEngine.shared.playSuccessPulse()
@@ -25,186 +74,303 @@ public struct ShortcutsWizardView: View {
                         store.completeOnboarding()
                         dismiss()
                     } label: {
-                        Text("我已完成這 1 條通用捷徑，開始使用 Phonebia")
+                        Text("我已完成通用捷徑設定，開始使用")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.safeEmerald, foreground: .black))
+                    .buttonStyle(CinemaActionButtonStyle())
+                    .padding(.top, 4)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
             }
-            .background(IndustrialTheme.background.ignoresSafeArea())
-            .navigationTitle("極簡 1 次性捷徑設定精靈")
+            .cinemaScrollEdgeSafe()
+            .background(CinemaTheme.cinemaObsidian.ignoresSafeArea())
+            .navigationTitle("捷徑自動化精靈 2.0")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("關閉") { dismiss() }
+                        .foregroundStyle(CinemaTheme.ivoryInk)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("新增自動化") {
-                        if let createURL = URL(string: "shortcuts://create-automation") {
-                            openURL(createURL)
-                        } else if let fallback = URL(string: "shortcuts://") {
-                            openURL(fallback)
-                        }
+                        openShortcutsAutomationCreator()
                     }
-                    .font(IndustrialTheme.mono(12, weight: .bold))
+                    .font(CinemaTheme.body(14, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.kodakGold)
+                }
+            }
+            .onReceive(flowTimer) { _ in
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.28)) {
+                    activeStepIndex = (activeStepIndex + 1) % AutomationStep.allCases.count
+                }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                guard newPhase == .active, let requested = verificationRequestedAt else { return }
+                store.reloadFromDisk()
+                if let heartbeat = store.state.lastShortcutHeartbeatAt, heartbeat >= requested {
+                    verificationSucceeded = true
+                    HapticAlarmEngine.shared.playSuccessPulse()
                 }
             }
         }
     }
 
-    private var connectionStatusCard: some View {
+    // MARK: - Status & Heartbeat Overview
+
+    private var connectionStatusSection: some View {
         let isReady = store.hasAnyShortcutSetup
-        return HardwareCard(borderColor: isReady ? IndustrialTheme.safeEmerald.opacity(0.55) : IndustrialTheme.signalOrange.opacity(0.5)) {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionHeaderTag(
-                    "ONE-TIME SETUP",
-                    title: isReady ? "通用捷徑已連線" : "全機永遠只需設定 1 條捷徑",
-                    trailing: isReady ? "VERIFIED" : "PENDING"
-                )
-                Text("不用再幫每個 App 重複做設定！只要建立 1 條「通用自動化」，之後你在 Phonebia 裡直接切換開關，就能控制要不要封鎖。")
-                    .font(.subheadline)
-                    .foregroundStyle(IndustrialTheme.inkSecondary)
+        let health = store.shortcutHealthStatus()
 
-                if let lastApp = store.state.lastDetectedAppName {
-                    Text("最近一次成功偵測到觸發：\(lastApp)")
-                        .font(IndustrialTheme.mono(11, weight: .bold))
-                        .foregroundStyle(IndustrialTheme.safeEmerald)
+        return VStack(alignment: .leading, spacing: 10) {
+            EditorialSectionHeader(
+                "ONE-TIME SETUP",
+                title: isReady ? "全機通用捷徑已建置" : "全機只需建立 1 條通用捷徑",
+                trailing: isReady ? "CONFIGURED" : "PENDING"
+            )
+
+            Text("不用為每個 App 分開設定。建好這 1 條通用自動化後，在 Phonebia「防線」直接開關任何 App 都會即時生效。")
+                .font(CinemaTheme.body(13))
+                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                .lineSpacing(3)
+
+            if let lastHeartbeat = store.state.lastShortcutHeartbeatAt {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(CinemaTheme.patinaGreen)
+                        .frame(width: 7, height: 7)
+                    let appLabel = store.state.lastDetectedAppName ?? "受控 App"
+                    Text("最近真實心跳：\(appLabel) · \(lastHeartbeat.formatted(date: .abbreviated, time: .shortened))")
+                        .font(CinemaTheme.body(12, weight: .medium))
+                        .foregroundStyle(CinemaTheme.patinaGreen)
                 }
             }
+
+            if case .staleNeedsCheck(let days) = health {
+                Text("已超過 \(days) 天未收到捷徑心跳；建議點下方「實測驗證心跳」確認自動化仍維持「立即執行」。")
+                    .font(CinemaTheme.body(12, weight: .medium))
+                    .foregroundStyle(CinemaTheme.kodakGold)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(CinemaTheme.kodakGold.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
         }
     }
 
-    private var universalStepsCard: some View {
-        HardwareCard {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionHeaderTag("3 ACTIONS", title: "60 秒建立全機通用攔截自動化")
+    // MARK: - Animated 4-Step Flow Visualizer
 
-                wizardRow(
-                    step: "01",
-                    title: "點右上角「新增自動化」→ 選擇「App」→ 在 App 清單中一次勾選所有想管的 App（如 Facebook、IG、YouTube、Threads…）→ 勾「已開啟」＋「立即執行」→ 下一步。"
-                )
-                wizardRow(
-                    step: "02",
-                    title: "點「新增空白自動化」→ 加入動作「取得目前的 App」（iOS 18.2+ 內建）。"
-                )
-                wizardRow(
-                    step: "03",
-                    title: "加入「檢查 Phonebia 是否應攔截 App」→ 把「目前開啟的 App 名稱」設為上一步的「目前的 App」（點變數可選名稱）。"
-                )
-                wizardRow(
-                    step: "04",
-                    title: "加入「如果 (If)」：條件設為「如果『檢查結果』為 是」→ 在裡面加入「啟動 Phonebia 警報攔截畫面」（參數都可留空），「否則」留空 → 完成！"
-                )
+    private var interactiveFlowVisualizerSection: some View {
+        let steps = AutomationStep.allCases
+        let current = steps[activeStepIndex]
 
-                HStack(spacing: 10) {
+        return VStack(alignment: .leading, spacing: 14) {
+            EditorialSectionHeader("4 ACTIONS FLOW", title: "60 秒建立全機通用攔截自動化")
+
+            // Animated horizontal step flow bar
+            HStack(spacing: 6) {
+                ForEach(Array(steps.enumerated()), id: \.element.id) { idx, step in
+                    let isSelected = idx == activeStepIndex
                     Button {
-                        if let createURL = URL(string: "shortcuts://create-automation") {
-                            openURL(createURL)
-                        } else if let fallback = URL(string: "shortcuts://") {
-                            openURL(fallback)
+                        HapticAlarmEngine.shared.playHardwareClick()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            activeStepIndex = idx
                         }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.up.forward.app.fill")
-                            Text("開啟捷徑自動化")
+                        VStack(spacing: 4) {
+                            Text(step.code)
+                                .font(CinemaTheme.eyebrow(10, weight: .bold))
+                                .foregroundStyle(isSelected ? CinemaTheme.cinemaObsidian : CinemaTheme.silverHalideSecondary)
+                            Text(step.shortLabel)
+                                .font(CinemaTheme.body(11, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? CinemaTheme.cinemaObsidian : CinemaTheme.ivoryInk.opacity(0.8))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(isSelected ? CinemaTheme.kodakGold : CinemaTheme.celluloidSurface)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(isSelected ? Color.clear : CinemaTheme.hairline, lineWidth: 0.6)
+                        )
                     }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.signalOrange))
-
-                    Button {
-                        coordinator.triggerTestAlarm()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "bell.badge.fill")
-                            Text("試拉警報")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.elevatedSurface, foreground: IndustrialTheme.signalOrange))
+                    .buttonStyle(.plain)
                 }
             }
-        }
-    }
 
-    private var strictExpiryCard: some View {
-        HardwareCard(borderColor: IndustrialTheme.cautionAmber.opacity(0.45)) {
+            // Active step detail + complete step list
             VStack(alignment: .leading, spacing: 10) {
-                SectionHeaderTag("STRICT EXPIRY", title: "進階：通行證到期強化控制（選填）")
-                Text("Phonebia 內建「背景到期警報守衛」，時間一到會立刻打斷背景影音並拉響警報。若想再升級體驗，可在捷徑自動化加建：")
-                    .font(.caption)
-                    .foregroundStyle(IndustrialTheme.inkSecondary)
+                ForEach(Array(steps.enumerated()), id: \.element.id) { idx, step in
+                    let isCurrent = idx == activeStepIndex
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(step.code)
+                            .font(CinemaTheme.eyebrow(10, weight: .bold))
+                            .foregroundStyle(isCurrent ? CinemaTheme.cinemaObsidian : CinemaTheme.ivoryInk)
+                            .frame(width: 26, height: 26)
+                            .background(isCurrent ? CinemaTheme.kodakGold : CinemaTheme.elevatedReel)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
 
-                wizardRow(
-                    step: "A",
-                    title: "提早離開不誤響：新增自動化「App」（同批受控 App）→ 只勾「已關閉」＋「立即執行」→ 加入「取得目前的 App」與「通知 Phonebia 已離開受控 App」。"
-                )
-                wizardRow(
-                    step: "B",
-                    title: "時間到物理強制切出畫面：iOS 建立一個「Phonebia 通行中」專注模式。在「取得 Phonebia 通行證到期時間」有值時設為開啟直到該時間；再建一條「當『Phonebia 通行中』關閉時」→「檢查 Phonebia 是否應攔截 App」→ 若為 是 →「啟動 Phonebia 警報攔截畫面」。"
-                )
+                        Text(step.detailText)
+                            .font(CinemaTheme.body(13, weight: isCurrent ? .medium : .regular))
+                            .foregroundStyle(isCurrent ? CinemaTheme.ivoryInk : CinemaTheme.silverHalideSecondary)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 2)
+                }
             }
-        }
-    }
 
-    private var autoSyncOptionsCard: some View {
-        HardwareCard {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeaderTag("AUTO SYNC", title: "App 選取自動連動")
-                Toggle("捷徑觸發時自動將新 App 收錄進受控清單", isOn: Binding(
-                    get: { store.state.autoRegisterDetectedApps },
-                    set: { store.setAutoRegisterDetectedApps($0) }
+            HStack(spacing: 10) {
+                Button {
+                    openShortcutsAutomationCreator()
+                } label: {
+                    Label("開啟捷徑自動化", systemImage: "arrow.up.forward.app")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CinemaActionButtonStyle())
+
+                Button {
+                    coordinator.triggerTestCinemaBreach(level: 2)
+                } label: {
+                    Label("試拉警報", systemImage: "bell.badge")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CinemaActionButtonStyle(
+                    fill: CinemaTheme.celluloidSurface,
+                    foreground: CinemaTheme.kodakGold
                 ))
-                .font(.subheadline)
-                .tint(IndustrialTheme.signalOrange)
-
-                Toggle("我已完成「通用自動化」設定", isOn: Binding(
-                    get: { store.state.universalShortcutConfigured },
-                    set: { store.setUniversalShortcutConfigured($0) }
-                ))
-                .font(.subheadline)
-                .tint(IndustrialTheme.safeEmerald)
             }
         }
     }
 
-    private var safariExtensionCard: some View {
-        HardwareCard {
+    // MARK: - Real Heartbeat Verification
+
+    private var verificationTargetApp: MonitoredApp? {
+        if let ig = store.state.monitoredApps.first(where: {
+            $0.name.lowercased().contains("instagram") && $0.launchURL != nil
+        }) {
+            return ig
+        }
+        return store.state.monitoredApps.first(where: { $0.isEnabled && $0.launchURL != nil })
+            ?? store.state.monitoredApps.first(where: { $0.launchURL != nil })
+    }
+
+    private var liveHeartbeatVerificationSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            EditorialSectionHeader(
+                "HEARTBEAT TEST",
+                title: "實機心跳驗證",
+                trailing: verificationSucceeded ? "VERIFIED" : nil
+            )
+
+            Text("建好自動化後，點下方按鈕跳轉開啟受控 App（如 Instagram）再切回 Phonebia；只要系統收到捷徑回傳的心跳紀錄，代表真實攔截鏈路已打通。")
+                .font(CinemaTheme.body(13))
+                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                .lineSpacing(3)
+
+            if verificationSucceeded {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(CinemaTheme.patinaGreen)
+                    Text("實機驗證成功！已收到 \(store.state.lastDetectedAppName ?? "受控 App") 回傳的真實捷徑心跳。")
+                        .font(CinemaTheme.body(13, weight: .semibold))
+                        .foregroundStyle(CinemaTheme.patinaGreen)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(CinemaTheme.patinaGreen.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            if let target = verificationTargetApp, let url = target.launchURL {
+                Button {
+                    HapticAlarmEngine.shared.playHardwareClick()
+                    verificationRequestedAt = Date()
+                    verificationSucceeded = false
+                    openURL(url)
+                } label: {
+                    HStack {
+                        Image(systemName: "waveform.path.ecg")
+                        Text("實測開啟 \(target.name) 驗證心跳")
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(CinemaTheme.body(14, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.ivoryInk)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(CinemaTheme.celluloidSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CinemaTheme.hairline, lineWidth: 0.7))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("請先於「防線 → 受控 App 清單」加入至少 1 個 App（例如 Instagram），即可在此實測心跳。")
+                    .font(CinemaTheme.body(12))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            }
+        }
+    }
+
+    // MARK: - Options & Secondary Guides
+
+    private var autoSyncOptionsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EditorialSectionHeader("AUTO SYNC", title: "連動設定")
+
+            Toggle("捷徑觸發時自動將新 App 收錄進受控清單", isOn: Binding(
+                get: { store.state.autoRegisterDetectedApps },
+                set: { store.setAutoRegisterDetectedApps($0) }
+            ))
+            .font(CinemaTheme.body(14))
+            .foregroundStyle(CinemaTheme.ivoryInk)
+            .tint(CinemaTheme.kodakGold)
+
+            Toggle("我已完成「通用自動化」設定", isOn: Binding(
+                get: { store.state.universalShortcutConfigured },
+                set: { store.setUniversalShortcutConfigured($0) }
+            ))
+            .font(CinemaTheme.body(14))
+            .foregroundStyle(CinemaTheme.ivoryInk)
+            .tint(CinemaTheme.patinaGreen)
+        }
+    }
+
+    private var safariExtensionSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            EditorialSectionHeader("EXTENSIONS", title: "SideStore 更新與 Safari 網站防線")
+            Text("1. SideStore 安裝或續簽更新時，務必選擇「保留（Keep）」App Extensions，才能保留桌面小工具、動態島與網站防線。\n2. 至 iPhone「設定」→「App」→「Safari」→「延伸功能」開啟「Phonebia 網站防線」並允許所有網站。")
+                .font(CinemaTheme.body(12))
+                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                .lineSpacing(4)
+        }
+    }
+
+    private var strictExpiryDisclosureSection: some View {
+        DisclosureGroup("進階：通行證到期強化控制與防偷關建議", isExpanded: $showStrictExpiryDetails) {
             VStack(alignment: .leading, spacing: 8) {
-                SectionHeaderTag("SAFARI WEB", title: "特定網站封鎖設定（2 步驟）")
-                Text("1. SideStore 安裝或更新 Phonebia 時，若跳出詢問 App Extensions，請選擇「保留（Keep）」才能啟用網站封鎖。\n2. 到 iPhone「設定」→「App」→「Safari」→「延伸功能」開啟「Phonebia 網站防線」並設為允許「所有網站」。\n3. 回到 Phonebia「規則」頁新增想封鎖的網域，按下「同步規則到 Safari」即完成！")
-                    .font(.caption)
-                    .foregroundStyle(IndustrialTheme.inkSecondary)
+                Text("A. 提早離開不誤響：再建一條「App 已關閉 ＋ 立即執行」→「取得目前的 App」→「通知 Phonebia 已離開受控 App」。")
+                Text("B. 到期物理拉回：搭配 iOS「Phonebia 通行中」專注模式，在結束時自動檢查是否應攔截並喚醒警報。")
+                Text("C. 防半夜偷關：強烈建議把「捷徑」App 本身也勾進同一條監聽自動化清單。")
             }
+            .font(CinemaTheme.body(12))
+            .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            .lineSpacing(4)
+            .padding(.top, 6)
         }
+        .font(CinemaTheme.body(13, weight: .medium))
+        .foregroundStyle(CinemaTheme.silverHalideSecondary)
+        .tint(CinemaTheme.silverHalideSecondary)
     }
 
-    private var proTipsCard: some View {
-        HardwareCard {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionHeaderTag("PRO TIP", title: "小提醒")
-                Text("• 若裝置尚未更新到 iOS 18.2 而找不到「取得目前的 App」，仍可在「檢查 Phonebia 是否應攔截 App」的「指定受控 App」欄位直接選取該 App。\n• 強烈建議把「捷徑」App 本身也勾進同一條自動化並開啟深夜鎖定，防止半夜偷關規則。")
-                    .font(.caption)
-                    .foregroundStyle(IndustrialTheme.inkSecondary)
-            }
-        }
-    }
-
-    private func wizardRow(step: String, title: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(step)
-                .font(IndustrialTheme.mono(12, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(IndustrialTheme.signalOrange)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(IndustrialTheme.inkPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+    private func openShortcutsAutomationCreator() {
+        if let createURL = URL(string: "shortcuts://create-automation") {
+            openURL(createURL)
+        } else if let fallback = URL(string: "shortcuts://") {
+            openURL(fallback)
         }
     }
 }
