@@ -26,9 +26,9 @@ def build_source(args: argparse.Namespace) -> dict[str, Any]:
 
     source["name"] = "Phonebia"
     source["identifier"] = "com.phonebia.sidestore.source"
-    source["subtitle"] = "iPhone 行為介入與專注防線"
+    source["subtitle"] = "iPhone 人生電影院 × 專注防線"
     source["description"] = "Phonebia 官方自動更新源（由 GitHub Actions 自動打包與同步）。"
-    source["tintColor"] = "#FF4D1C"
+    source["tintColor"] = "#E5A93C"
     if args.source_url:
         source["sourceURL"] = args.source_url
     if args.icon_url:
@@ -50,24 +50,29 @@ def build_source(args: argparse.Namespace) -> dict[str, Any]:
             "name": "Phonebia",
             "bundleIdentifier": "com.phonebia.app",
             "developerName": "LucasLee0327",
-            "subtitle": "打破大拇指的無意識反射，把滑手機的衝動瞬間打斷",
-            "localizedDescription": (
-                "Phonebia 是一款專為 iPhone 打造的行為介入與專注防線 App。"
-                "支援全域通話自動放行、通行證嚴格到期警報守衛、自訂錄音輪播、GIF 警示圖與 Safari 網站封鎖。"
-            ),
             "category": "utilities",
-            "tintColor": "#FF4D1C",
             "versions": [],
         }
         apps.insert(0, app_entry)
+
+    app_entry["subtitle"] = "35mm 人生電影院 × 開拍專注計時器 × 社死防線"
+    app_entry["localizedDescription"] = (
+        "Phonebia 2.0（Reel of Life）將專注化為一場 35mm 電影拍攝。"
+        "支援開拍專注計時、4000 週膠捲時間軸、防麻木 L0–L4 戲劇介入、閃卡贖回與 Safari 網站封鎖。"
+    )
+    app_entry["tintColor"] = "#E5A93C"
 
     if args.icon_url:
         app_entry["iconURL"] = args.icon_url
 
     app_entry["appPermissions"] = {
-        "entitlements": [],
+        "entitlements": [
+            "com.apple.security.application-groups",
+        ],
         "privacy": {
-            "NSMicrophoneUsageDescription": "Phonebia 需要麥克風權限，讓您直接在 App 內錄製專屬的自訂語音提醒音（錄音僅儲存在本機裝置中）。"
+            "NSMicrophoneUsageDescription": "Phonebia 需要麥克風權限，讓您直接在 App 內錄製專屬的自訂語音提醒音（錄音僅儲存在本機裝置中）。",
+            "NSCameraUsageDescription": "Phonebia 需要相機權限，僅用於 L4 選配模式掃描你預先列印的實體 QR Code 鑰匙解除鎖定。",
+            "NSAlarmKitUsageDescription": "Phonebia 需要鬧鐘權限，用於在你設定的開拍專注計時殺青或通行證到期時可靠喚醒提醒。",
         },
     }
 

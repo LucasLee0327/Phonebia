@@ -16,10 +16,32 @@ public final class PhonebiaStore {
         state.settingsLockEnabled && state.settingsPasscodeHash != nil && !isSettingsUnlocked
     }
 
+    public enum ShortcutHealthStatus: Equatable, Sendable {
+        case unconfigured
+        case healthy
+        case staleNeedsCheck(daysSinceLastHeartbeat: Int)
+    }
+
     public var hasAnyShortcutSetup: Bool {
         state.universalShortcutConfigured || state.monitoredApps.contains {
             $0.shortcutConfigured || $0.lastInterceptedAt != nil
         }
+    }
+
+    /// Returns `.staleNeedsCheck` ONLY when shortcuts were previously configured, at least one monitored
+    /// app is actively enabled, and we have a recorded heartbeat baseline older than 72 hours.
+    public func shortcutHealthStatus(now: Date = Date()) -> ShortcutHealthStatus {
+        guard hasAnyShortcutSetup else { return .unconfigured }
+        let hasActiveTargets = state.monitoredApps.contains(where: \.isEnabled)
+        guard hasActiveTargets else { return .healthy }
+        guard let lastHeartbeat = state.lastShortcutHeartbeatAt else { return .healthy }
+
+        let elapsed = now.timeIntervalSince(lastHeartbeat)
+        if elapsed >= 3 * 24 * 3600 {
+            let days = max(3, Int(elapsed / 86_400))
+            return .staleNeedsCheck(daysSinceLastHeartbeat: days)
+        }
+        return .healthy
     }
 
     private let fileURL: URL
@@ -34,21 +56,51 @@ public final class PhonebiaStore {
     // MARK: - Persistence
 
     public static func defaultStateURL() -> URL {
-        let fm = FileManager.default
-        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fm.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("Phonebia", isDirectory: true)
-        if !fm.fileExists(atPath: dir.path) {
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        AppGroupContainer.stateFileURL()
+    }
+
+    private static func readDataCoordinated(from url: URL) -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        var coordinatorError: NSError?
+        var loadedData: Data?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordinatorError) { coordinatedURL in
+            loadedData = try? Data(contentsOf: coordinatedURL)
         }
-        return dir.appendingPathComponent("state_v1.json")
+        if coordinatorError != nil && loadedData == nil {
+            return try? Data(contentsOf: url)
+        }
+        return loadedData
+    }
+
+    private static func writeDataCoordinated(_ data: Data, to url: URL) throws {
+        var coordinatorError: NSError?
+        var writeError: Error?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: url, options: [.forReplacing], error: &coordinatorError) { coordinatedURL in
+            do {
+                try data.write(to: coordinatedURL, options: [.atomic])
+            } catch {
+                writeError = error
+            }
+        }
+        if let writeError {
+            throw writeError
+        }
+        if let coordinatorError {
+            throw coordinatorError
+        }
     }
 
     private static func loadOrSeed(from url: URL) -> PhonebiaState {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: url),
-           let decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+        if let data = readDataCoordinated(from: url),
+           var decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+            if decoded.schemaVersion < 3 {
+                decoded.schemaVersion = 3
+                persist(state: decoded, to: url)
+            }
             return decoded
         }
         let seeded = PhonebiaState.seededDefault()
@@ -67,7 +119,7 @@ public final class PhonebiaStore {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(state)
-            try data.write(to: url, options: [.atomic])
+            try writeDataCoordinated(data, to: url)
             return nil
         } catch {
             return error
@@ -77,8 +129,11 @@ public final class PhonebiaStore {
     public func reloadFromDisk() {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+        if let data = Self.readDataCoordinated(from: fileURL),
+           var decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+            if decoded.schemaVersion < 3 {
+                decoded.schemaVersion = 3
+            }
             self.state = decoded
             pruneExpiredSessions(saveIfChanged: false)
         }
@@ -90,6 +145,34 @@ public final class PhonebiaStore {
         } else {
             lastPersistError = nil
         }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            syncWidgetSnapshot()
+        }
+    }
+
+    public func syncWidgetSnapshot(now: Date = Date()) {
+        let snap = buildWidgetSnapshot(now: now)
+        WidgetSharedSnapshot.save(snap)
+    }
+
+    public func buildWidgetSnapshot(now: Date = Date()) -> WidgetSharedSnapshot {
+        let activeFocus = state.activeFocusSession.flatMap { $0.targetEndAt > now ? $0 : nil }
+        let activePass = state.activePasses.first { $0.isActive(at: now) }
+        return WidgetSharedSnapshot(
+            updatedAt: now,
+            todayFocusMinutes: RuleEngine.todayFocusMinutes(in: state, at: now),
+            todayFocusSessions: RuleEngine.todayFocusSessionCount(in: state, at: now),
+            todayBlockedCount: RuleEngine.todayBlockedCount(in: state, at: now),
+            todaySoberPercent: Int(round(RuleEngine.todaySoberRatio(in: state, at: now) * 100)),
+            enabledAppCount: state.monitoredApps.filter(\.isEnabled).count,
+            hasShortcutSetup: hasAnyShortcutSetup,
+            activeFilmingTitle: activeFocus?.title,
+            activeFilmingStart: activeFocus?.startedAt,
+            activeFilmingEnd: activeFocus?.targetEndAt,
+            activePassAppName: activePass?.appName,
+            activePassEnd: activePass?.expiresAt,
+            hourlyFocusMinutes: FilmStripCalculator.hourlyFocusMinutes(in: state, on: now)
+        )
     }
 
     public func pruneExpiredSessions(now: Date = Date(), saveIfChanged: Bool = true) {
@@ -101,6 +184,28 @@ public final class PhonebiaStore {
         }
         if let ql = state.quickLock, ql.endsAt <= now {
             state.quickLock = nil
+            changed = true
+        }
+        if let focus = state.activeFocusSession, focus.targetEndAt <= now {
+            let reel = CompletedFocusReel(
+                title: focus.title,
+                startedAt: focus.startedAt,
+                endedAt: focus.targetEndAt,
+                durationMinutes: focus.durationMinutes,
+                completedNormally: true
+            )
+            state.completedFocusReels.insert(reel, at: 0)
+            if state.completedFocusReels.count > 500 {
+                state.completedFocusReels = Array(state.completedFocusReels.prefix(500))
+            }
+            state.activeFocusSession = nil
+            LiveActivityManager.shared.endAllFilmingActivities()
+            AlarmKitScheduler.shared.cancelFilmingCompletion()
+            changed = true
+        }
+        let decayed = EscalationEngine.applyingDecay(to: state.escalationState, at: now)
+        if decayed != state.escalationState {
+            state.escalationState = decayed
             changed = true
         }
         if changed && saveIfChanged {
@@ -193,6 +298,7 @@ public final class PhonebiaStore {
 
         state.universalShortcutConfigured = true
         state.lastDetectedAppName = trimmed
+        state.lastShortcutHeartbeatAt = date
 
         if let existing = findApp(named: trimmed),
            let idx = state.monitoredApps.firstIndex(where: { $0.id == existing.id }) {
@@ -388,6 +494,7 @@ public final class PhonebiaStore {
         durationMinutes: Int,
         cooldownWaitedSeconds: Int,
         isInstantShortPass: Bool = false,
+        fromActiveBreach: Bool = false,
         now: Date = Date()
     ) -> EmergencyPass {
         pruneExpiredSessions(now: now, saveIfChanged: false)
@@ -414,6 +521,7 @@ public final class PhonebiaStore {
             frictionMode: state.emergencyConfig.frictionMode,
             wasOverQuota: wasOverQuota,
             isInstantShortPass: isInstantShortPass,
+            fromActiveBreach: fromActiveBreach,
             timestamp: now
         )
         state.emergencyLogs.insert(log, at: 0)
@@ -421,10 +529,16 @@ public final class PhonebiaStore {
             state.emergencyLogs = Array(state.emergencyLogs.prefix(500))
         }
         save()
+        Task {
+            _ = await AlarmKitScheduler.shared.schedulePassExpiry(pass: pass)
+        }
         return pass
     }
 
     public func revokeEmergencyPass(id: UUID) {
+        if let existing = state.activePasses.first(where: { $0.id == id }) {
+            AlarmKitScheduler.shared.cancelPassExpiry(appID: existing.appID)
+        }
         state.activePasses.removeAll { $0.id == id }
         save()
     }
@@ -583,6 +697,417 @@ public final class PhonebiaStore {
         save()
     }
 
+    // MARK: - Tracked App Sessions
+
+    public func startTrackedSession(
+        app: MonitoredApp,
+        intentPurpose: String,
+        grantedMinutes: Int? = nil,
+        isEmergencyPass: Bool = false,
+        at date: Date = Date()
+    ) {
+        if let existing = state.activeTrackedSession, existing.appID != app.id {
+            _ = settleActiveTrackedSession(at: date)
+        }
+        state.activeTrackedSession = TrackedAppSession(
+            appID: app.id,
+            appName: app.name,
+            openedAt: date,
+            intentPurpose: intentPurpose,
+            grantedMinutes: grantedMinutes,
+            isEmergencyPass: isEmergencyPass
+        )
+        save()
+    }
+
+    @discardableResult
+    public func settleActiveTrackedSession(at date: Date = Date(), maxSeconds: Int = 3600) -> AppUsageRecord? {
+        guard let session = state.activeTrackedSession else { return nil }
+        let clampedElapsed = min(maxSeconds, max(0, Int(date.timeIntervalSince(session.openedAt))))
+        let record = AppUsageRecord(
+            appID: session.appID,
+            appName: session.appName,
+            openedAt: session.openedAt,
+            closedAt: max(session.openedAt, date),
+            durationSeconds: clampedElapsed,
+            intentPurpose: session.intentPurpose,
+            isEmergencyPass: session.isEmergencyPass
+        )
+        state.usageRecords.insert(record, at: 0)
+        if state.usageRecords.count > 1000 {
+            state.usageRecords = Array(state.usageRecords.prefix(1000))
+        }
+        state.activeTrackedSession = nil
+        save()
+        return record
+    }
+
+    // MARK: - Escalation & Nightly Poster NG Seal
+
+    public func updateEscalationState(_ newState: EscalationState) {
+        state.escalationState = newState
+        save()
+    }
+
+    public func refreshEscalationDecay(now: Date = Date()) {
+        let decayed = EscalationEngine.applyingDecay(to: state.escalationState, at: now)
+        if decayed != state.escalationState {
+            state.escalationState = decayed
+            save()
+        }
+    }
+
+    public func seizeTonightPosterAsNG(at date: Date = Date()) {
+        state.isTonightPosterSeizedNG = true
+        state.tonightPosterSeizedAt = date
+        let key = PosterEngine.dayKey(for: date)
+        for idx in state.cinemaArchive.posters.indices where state.cinemaArchive.posters[idx].dayKey == key {
+            state.cinemaArchive.posters[idx].isSeizedNG = true
+        }
+        save()
+    }
+
+    public func redeemTonightPosterNG() {
+        state.isTonightPosterSeizedNG = false
+        state.tonightPosterSeizedAt = nil
+        let now = Date()
+        for idx in state.cinemaArchive.posters.indices where state.cinemaArchive.posters[idx].isSeizedNG {
+            state.cinemaArchive.posters[idx].isSeizedNG = false
+            state.cinemaArchive.posters[idx].redeemedAt = now
+        }
+        save()
+    }
+
+    public func weeklyBreachCount(for appID: UUID, now: Date = Date()) -> Int {
+        let cutoff = now.addingTimeInterval(-7 * 24 * 3600)
+        return state.breachHistory.filter {
+            $0.appID == appID && $0.triggeredAt >= cutoff
+        }.count
+    }
+
+    // MARK: - Filming Focus Sessions & Cinema Profile
+
+    @discardableResult
+    public func startFilmingSession(
+        title: String,
+        durationMinutes: Int,
+        now: Date = Date()
+    ) -> FocusTimerSession {
+        pruneExpiredSessions(now: now, saveIfChanged: false)
+        let clamped = max(5, min(180, durationMinutes))
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTitle = trimmedTitle.isEmpty
+            ? "無題場次 #\(RuleEngine.todayFocusSessionCount(in: state, at: now) + 1)"
+            : trimmedTitle
+
+        let targetEndAt = now.addingTimeInterval(TimeInterval(clamped * 60))
+        let session = FocusTimerSession(
+            title: resolvedTitle,
+            startedAt: now,
+            targetEndAt: targetEndAt,
+            durationMinutes: clamped,
+            isActive: true
+        )
+        state.activeFocusSession = session
+        state.cinemaProfile.defaultFilmingMinutes = clamped
+        state.quickLock = QuickLockSession(
+            startedAt: now,
+            endsAt: targetEndAt,
+            appliesToAllApps: true,
+            targetAppIDs: []
+        )
+        save()
+        LiveActivityManager.shared.startFilmingActivity(
+            session: session,
+            lockedAppCount: state.monitoredApps.filter(\.isEnabled).count
+        )
+        Task {
+            _ = await AlarmKitScheduler.shared.scheduleFilmingCompletion(session: session)
+        }
+        return session
+    }
+
+    @discardableResult
+    public func stopFilmingSessionEarly(now: Date = Date()) -> CompletedFocusReel? {
+        guard let focus = state.activeFocusSession else { return nil }
+        let elapsedSec = focus.elapsedSeconds(at: now)
+        state.activeFocusSession = nil
+        if let ql = state.quickLock, ql.endsAt == focus.targetEndAt {
+            state.quickLock = nil
+        }
+        LiveActivityManager.shared.endAllFilmingActivities()
+        AlarmKitScheduler.shared.cancelFilmingCompletion()
+
+        var recordedReel: CompletedFocusReel?
+        if elapsedSec >= 60 {
+            let reel = CompletedFocusReel(
+                title: focus.title,
+                startedAt: focus.startedAt,
+                endedAt: now,
+                durationMinutes: max(1, elapsedSec / 60),
+                completedNormally: false
+            )
+            state.completedFocusReels.insert(reel, at: 0)
+            if state.completedFocusReels.count > 500 {
+                state.completedFocusReels = Array(state.completedFocusReels.prefix(500))
+            }
+            recordedReel = reel
+        }
+        save()
+        return recordedReel
+    }
+
+    public func updateUserBirthYear(_ year: Int?) {
+        if let year {
+            state.cinemaProfile.userBirthYear = max(1930, min(2020, year))
+        } else {
+            state.cinemaProfile.userBirthYear = nil
+        }
+        save()
+    }
+
+    // MARK: - Flashcards, Learning Redirects & QR Key
+
+    @discardableResult
+    public func addOrMergeFlashcardDeck(
+        name: String,
+        sourceType: FlashcardSourceType,
+        cards: [Flashcard],
+        at now: Date = Date()
+    ) -> FlashcardDeck {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = cleanName.isEmpty ? "匯入牌組" : cleanName
+
+        if let idx = state.flashcardDecks.firstIndex(where: {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == resolvedName.lowercased()
+        }) {
+            var existing = state.flashcardDecks[idx]
+            var seenKeys = Set(existing.cards.map { card in
+                card.guid ?? "\(card.front.lowercased())::\(card.back.lowercased())"
+            })
+            for card in cards {
+                let key = card.guid ?? "\(card.front.lowercased())::\(card.back.lowercased())"
+                if !seenKeys.contains(key) {
+                    seenKeys.insert(key)
+                    existing.cards.append(card)
+                }
+            }
+            existing.updatedAt = now
+            state.flashcardDecks[idx] = existing
+            save()
+            return existing
+        }
+
+        let deck = FlashcardDeck(
+            name: resolvedName,
+            sourceType: sourceType,
+            cards: cards,
+            createdAt: now,
+            updatedAt: now
+        )
+        state.flashcardDecks.insert(deck, at: 0)
+        save()
+        return deck
+    }
+
+    public func deleteFlashcardDeck(id: UUID) {
+        state.flashcardDecks.removeAll { $0.id == id }
+        save()
+    }
+
+    public func recordFlashcardReview(
+        deckID: UUID,
+        cardID: UUID,
+        quality: Int,
+        at now: Date = Date()
+    ) {
+        guard let deckIdx = state.flashcardDecks.firstIndex(where: { $0.id == deckID }),
+              let cardIdx = state.flashcardDecks[deckIdx].cards.firstIndex(where: { $0.id == cardID }) else {
+            return
+        }
+        let updated = SM2Scheduler.review(
+            card: state.flashcardDecks[deckIdx].cards[cardIdx],
+            quality: quality,
+            at: now
+        )
+        state.flashcardDecks[deckIdx].cards[cardIdx] = updated
+        state.flashcardDecks[deckIdx].updatedAt = now
+        save()
+    }
+
+    public func updateLearningRedirectTargets(_ targets: [LearningRedirectTarget]) {
+        state.learningRedirectTargets = targets
+        save()
+    }
+
+    public func setPendingRedirectClaim(_ claim: RedirectPendingClaim?) {
+        state.pendingRedirectClaim = claim
+        save()
+    }
+
+    @discardableResult
+    public func recordDoubleBonusGrant(
+        at now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        if let date = state.dailyDoubleBonusDate, !calendar.isDate(date, inSameDayAs: now) {
+            state.dailyDoubleBonusCount = 0
+        }
+        state.dailyDoubleBonusDate = now
+        guard state.dailyDoubleBonusCount < 3 else {
+            save()
+            return false
+        }
+        state.dailyDoubleBonusCount += 1
+        state.totalDoubleBonusCredits += 1
+        save()
+        return true
+    }
+
+    public func updateQRKeyConfig(_ config: QRKeyConfig) {
+        state.qrKeyConfig = config
+        save()
+    }
+
+    public func regenerateQRKeyToken() {
+        state.qrKeyConfig.secretToken = UUID().uuidString
+        save()
+    }
+
+    // MARK: - Cinema Archive (Dailies & Nightly Posters)
+
+    @discardableResult
+    public func refreshUnlockedPosterStyles(
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Set<PosterGenreStyle> {
+        let evaluated = PosterEngine.evaluateUnlockedStyles(in: state, at: date, calendar: calendar)
+        state.cinemaArchive.unlockedStyles = Set(evaluated.map(\.rawValue))
+        save()
+        return evaluated
+    }
+
+    @discardableResult
+    public func claimTodayDailiesCard(
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> DailiesCard? {
+        guard PosterEngine.canClaimDailies(in: state, at: date, calendar: calendar) else {
+            return nil
+        }
+        let card = PosterEngine.generateDailiesCard(in: state, at: date, calendar: calendar)
+        state.cinemaArchive.dailiesCards.insert(card, at: 0)
+        if state.cinemaArchive.dailiesCards.count > 365 {
+            state.cinemaArchive.dailiesCards = Array(state.cinemaArchive.dailiesCards.prefix(365))
+        }
+        save()
+        return card
+    }
+
+    @discardableResult
+    public func developTonightPoster(
+        preferredTemplate: PosterLayoutTemplate? = nil,
+        preferredStyle: PosterGenreStyle? = nil,
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> CinemaPoster {
+        let unlocked = PosterEngine.evaluateUnlockedStyles(in: state, at: date, calendar: calendar)
+        state.cinemaArchive.unlockedStyles = Set(unlocked.map(\.rawValue))
+
+        let poster = PosterEngine.generateNightlyPoster(
+            in: state,
+            preferredTemplate: preferredTemplate,
+            preferredStyle: preferredStyle,
+            at: date,
+            calendar: calendar
+        )
+        state.cinemaArchive.posters.removeAll { $0.dayKey == poster.dayKey }
+        state.cinemaArchive.posters.insert(poster, at: 0)
+        if state.cinemaArchive.posters.count > 365 {
+            state.cinemaArchive.posters = Array(state.cinemaArchive.posters.prefix(365))
+        }
+        save()
+        return poster
+    }
+
+    public func seedPreviewArchiveIfEmptyForCIScreenshot(now: Date = Date()) {
+        if state.completedFocusReels.isEmpty {
+            state.completedFocusReels.append(
+                CompletedFocusReel(
+                    title: "內科學導讀",
+                    startedAt: now.addingTimeInterval(-3600),
+                    endedAt: now.addingTimeInterval(-900),
+                    durationMinutes: 45,
+                    completedNormally: true
+                )
+            )
+        }
+        let key = PosterEngine.dayKey(for: now)
+        if state.cinemaArchive.dailiesCards.isEmpty {
+            state.cinemaArchive.dailiesCards.append(
+                DailiesCard(
+                    dayKey: key,
+                    createdAt: now,
+                    focusMinutes: 45,
+                    focusSessions: 1,
+                    blockedCount: 3,
+                    stickerTitle: "金馬場記板",
+                    stickerSymbol: "clapperboard.fill",
+                    note: "上午膠捲曝光紮實，今晚適合在暗房沖洗一張高對比精品海報。"
+                )
+            )
+        }
+        if state.cinemaArchive.posters.isEmpty {
+            state.cinemaArchive.posters = [
+                CinemaPoster(
+                    dayKey: key,
+                    createdAt: now,
+                    title: "《內科學導讀的勝利》",
+                    subtitle: "在夜間檯燈的一束光裡，為自己保留四十五分鐘不被打斷的思考。",
+                    directorCredit: "導演：你｜擊退誘惑 3 次｜有效鏡頭 45 分鐘",
+                    layoutTemplate: .boldTypographicFullbleed,
+                    genreStyle: .kodakWarmDoc,
+                    rarity: .palmeOr,
+                    artworkAssetName: "poster_art_kodak_study",
+                    focusMinutes: 45,
+                    blockedCount: 3,
+                    soberPercent: 98,
+                    isSeizedNG: false
+                ),
+                CinemaPoster(
+                    dayKey: "2026-12-13",
+                    createdAt: now.addingTimeInterval(-86400),
+                    title: "《凌晨兩點的清醒者》",
+                    subtitle: "在城市最安靜的 35mm 底片上，留下 60 分鐘純粹星光。",
+                    directorCredit: "導演：你｜擊退誘惑 4 次｜有效鏡頭 60 分鐘",
+                    layoutTemplate: .tealOrangeSplit,
+                    genreStyle: .midnightNeon,
+                    rarity: .festivalSelect,
+                    artworkAssetName: "poster_art_midnight_window",
+                    focusMinutes: 60,
+                    blockedCount: 4,
+                    soberPercent: 99,
+                    isSeizedNG: false
+                ),
+                CinemaPoster(
+                    dayKey: "2026-12-12",
+                    createdAt: now.addingTimeInterval(-172800),
+                    title: "《35mm 的安靜白晝》",
+                    subtitle: "把大拇指的衝動留在暗房門外，今天依然是自己人生的導演。",
+                    directorCredit: "導演：你｜擊退誘惑 2 次｜有效鏡頭 25 分鐘",
+                    layoutTemplate: .festivalLaurelSpotlight,
+                    genreStyle: .imaxGold,
+                    rarity: .silverPrint,
+                    artworkAssetName: "poster_art_palme_gold",
+                    focusMinutes: 25,
+                    blockedCount: 2,
+                    soberPercent: 96,
+                    isSeizedNG: false
+                )
+            ]
+        }
+    }
+
     // MARK: - Onboarding & SideStore 7-Day Signature Tracker
 
     public func completeOnboarding() {
@@ -595,15 +1120,27 @@ public final class PhonebiaStore {
         save()
     }
 
-    public func daysUntilSignatureExpiry(now: Date = Date()) -> Int {
-        let expiry = state.lastSignedAt.addingTimeInterval(7 * 24 * 3600)
-        let seconds = expiry.timeIntervalSince(now)
-        return max(0, Int(ceil(seconds / (24 * 3600))))
+    public func signatureExpirationInfo(bundle: Bundle = .main) -> ProvisioningProfileInfo {
+        ProvisioningProfileReader.resolveSignatureExpiration(
+            fallbackLastSignedAt: state.lastSignedAt,
+            bundle: bundle
+        )
+    }
+
+    public func daysUntilSignatureExpiry(now: Date = Date(), bundle: Bundle = .main) -> Int {
+        let info = signatureExpirationInfo(bundle: bundle)
+        return ProvisioningProfileReader.daysRemaining(until: info.expirationDate, now: now)
     }
 
     public func clearAnalyticsHistory() {
         state.breachHistory.removeAll()
         state.emergencyLogs.removeAll()
+        state.usageRecords.removeAll()
+        state.activeTrackedSession = nil
+        state.completedFocusReels.removeAll()
+        state.escalationState = EscalationState()
+        state.isTonightPosterSeizedNG = false
+        state.tonightPosterSeizedAt = nil
         save()
     }
 }

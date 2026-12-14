@@ -14,16 +14,20 @@ public struct PhonebiaApp: App {
     public var body: some Scene {
         WindowGroup {
             RootTabView()
-                .tint(IndustrialTheme.signalOrange)
+                .tint(CinemaTheme.kodakGold)
+                .preferredColorScheme(.dark)
                 .onOpenURL { url in
                     router.handleDeepLink(url)
                 }
                 .fullScreenCover(item: $coordinator.activeBreach) { session in
-                    BreachAlarmOverlayView(session: session)
+                    CinemaBreachOverlayView(session: session)
                         .interactiveDismissDisabled(true)
                 }
                 .fullScreenCover(item: $coordinator.aftermathSummary) { summary in
                     CalmAftermathView(summary: summary)
+                }
+                .sheet(isPresented: $router.presentEmergencySheet) {
+                    EmergencyPassView(isPresentedAsSheet: true)
                 }
                 .sheet(isPresented: $router.presentOnboardingWizard) {
                     ShortcutsWizardView()
@@ -31,24 +35,77 @@ public struct PhonebiaApp: App {
                 .sheet(isPresented: $router.presentQuickLockSheet) {
                     QuickLockSheet()
                 }
+                .sheet(item: $router.previewPoster) { poster in
+                    PosterDetailView(poster: poster)
+                }
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
                         store.reloadFromDisk()
                         store.pruneExpiredSessions(now: Date(), saveIfChanged: true)
                         PassEnforcementService.shared.syncActivePasses()
+                        coordinator.handleSceneDidBecomeActive()
+                        LearningRedirectService.shared.evaluateReturnOnActive(store: store)
+                        consumePendingWidgetControlCommandIfPresent()
                     case .background:
                         coordinator.handleSceneDidEnterBackground()
                     default:
                         break
                     }
                 }
+                .onAppear {
+                    applyCIPreviewScreenIfRequested()
+                    consumePendingWidgetControlCommandIfPresent()
+                }
                 .task {
+                    guard !ProcessInfo.processInfo.arguments.contains("--preview-screen") else {
+                        return
+                    }
                     _ = await NotificationService.shared.requestAuthorization()
+                    let signatureInfo = store.signatureExpirationInfo()
                     NotificationService.shared.scheduleSideStoreResignReminder(
-                        from: store.state.lastSignedAt
+                        expirationDate: signatureInfo.expirationDate
                     )
                 }
+        }
+    }
+
+    @MainActor
+    private func consumePendingWidgetControlCommandIfPresent() {
+        guard let command = PendingControlCommand.consumeIfFresh() else { return }
+        if command.action == "startFilming" {
+            router.selectedTab = .studio
+            if let existing = store.state.activeFocusSession, !existing.isExpired() {
+                return
+            }
+            _ = store.startFilmingSession(title: "", durationMinutes: command.durationMinutes)
+        }
+    }
+
+    @MainActor
+    private func applyCIPreviewScreenIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let idx = args.firstIndex(of: "--preview-screen"),
+              idx + 1 < args.count else {
+            return
+        }
+        let target = args[idx + 1].lowercased()
+        switch target {
+        case "home":
+            router.selectedTab = .studio
+        case "defense":
+            router.selectedTab = .defense
+        case "archive":
+            store.seedPreviewArchiveIfEmptyForCIScreenshot()
+            router.selectedTab = .archive
+        case "poster":
+            store.seedPreviewArchiveIfEmptyForCIScreenshot()
+            router.selectedTab = .archive
+            router.previewPoster = store.state.cinemaArchive.posters.first
+        case "breach":
+            coordinator.triggerTestCinemaBreach(level: 3)
+        default:
+            break
         }
     }
 }

@@ -23,10 +23,14 @@ jobs:
 
       - name: Select Latest Xcode & Inspect Tooling
         run: |
-          if [ -d "/Applications/Xcode_16.2.app" ]; then
-            sudo xcode-select -s /Applications/Xcode_16.2.app
-          elif [ -d "/Applications/Xcode_16.app" ]; then
-            sudo xcode-select -s /Applications/Xcode_16.app
+          SELECTED_XCODE=""
+          for candidate in $(ls -d /Applications/Xcode_26*.app /Applications/Xcode_16*.app 2>/dev/null | sort -Vr); do
+            SELECTED_XCODE="$candidate"
+            break
+          done
+          if [ -n "$SELECTED_XCODE" ]; then
+            echo "Selecting Xcode: $SELECTED_XCODE"
+            sudo xcode-select -s "$SELECTED_XCODE"
           fi
           xcodebuild -version
           swift --version
@@ -66,7 +70,7 @@ jobs:
           echo "date=$RELEASE_DATE" >> "$GITHUB_OUTPUT"
           echo "Computed version=$VERSION build=$BUILD_VERSION tag=$RELEASE_TAG"
 
-      - name: Run Unit Tests on iOS Simulator
+      - name: Run Unit Tests & Capture Simulator Screenshot
         run: |
           set -o pipefail
           SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "
@@ -85,9 +89,31 @@ jobs:
             -project Phonebia.xcodeproj \
             -scheme Phonebia \
             -destination "id=$SIM_UDID" \
+            -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_IDENTITY=""
+
+          mkdir -p build/screenshots
+          APP_PATH="build/DerivedData/Build/Products/Debug-iphonesimulator/Phonebia.app"
+          if [ -d "$APP_PATH" ]; then
+            xcrun simctl boot "$SIM_UDID" || true
+            xcrun simctl install "$SIM_UDID" "$APP_PATH" || true
+            for screen in home defense archive poster breach; do
+              xcrun simctl launch --terminate-running-process "$SIM_UDID" com.phonebia.app --preview-screen "$screen" || true
+              sleep 3
+              xcrun simctl io "$SIM_UDID" screenshot "build/screenshots/${screen}.png" || true
+            done
+            ls -lh build/screenshots
+          fi
+
+      - name: Upload UI Screenshots Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phonebia-ui-screenshots
+          path: build/screenshots
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Build Unsigned Release Archive
         run: |
@@ -113,9 +139,22 @@ jobs:
           plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "UILaunchScreen"
           plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "phonebia"
           plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "LSApplicationQueriesSchemes"
-          echo "=== Verifying Safari Extension Bundle ==="
+          plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "NSCameraUsageDescription"
+          plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "NSSupportsLiveActivities"
+          plutil -p build/Payload/Phonebia.app/Info.plist | grep -q "NSAlarmKitUsageDescription"
+          python3 -c "
+          import plistlib
+          with open('build/Payload/Phonebia.app/Info.plist', 'rb') as f:
+              plist = plistlib.load(f)
+          schemes = plist.get('LSApplicationQueriesSchemes', [])
+          assert len(schemes) <= 50, f'Too many URL schemes: {len(schemes)}'
+          print(f'Verified LSApplicationQueriesSchemes count = {len(schemes)} <= 50')
+          "
+          echo "=== Verifying Safari & Widgets Extensions ==="
           test -f build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/manifest.json
           plutil -p build/Payload/Phonebia.app/PlugIns/PhonebiaSafariExtension.appex/Info.plist | grep -q "com.apple.Safari.web-extension"
+          test -d build/Payload/Phonebia.app/PlugIns/PhonebiaWidgets.appex
+          plutil -p build/Payload/Phonebia.app/PlugIns/PhonebiaWidgets.appex/Info.plist | grep -q "com.apple.widgetkit-extension"
           cd build
           zip -qr Phonebia-unsigned.ipa Payload
           cd ..

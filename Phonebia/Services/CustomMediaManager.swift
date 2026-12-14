@@ -14,16 +14,7 @@ public enum CustomMediaManager {
     private static var gifCache: [String: DecodedGIFData] = [:]
 
     public static func customMediaDirectory() -> URL {
-        let fm = FileManager.default
-        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fm.temporaryDirectory
-        let dir = appSupport
-            .appendingPathComponent("Phonebia", isDirectory: true)
-            .appendingPathComponent("CustomMedia", isDirectory: true)
-        if !fm.fileExists(atPath: dir.path) {
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-        return dir
+        AppGroupContainer.subdirectory(named: "CustomMedia")
     }
 
     public static func fileURL(for item: CustomMediaItem) -> URL {

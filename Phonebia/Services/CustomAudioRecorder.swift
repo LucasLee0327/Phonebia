@@ -22,16 +22,7 @@ public final class CustomAudioRecorder {
     // MARK: - Storage Paths
 
     public static func customSoundsDirectory() -> URL {
-        let fm = FileManager.default
-        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fm.temporaryDirectory
-        let dir = appSupport
-            .appendingPathComponent("Phonebia", isDirectory: true)
-            .appendingPathComponent("CustomSounds", isDirectory: true)
-        if !fm.fileExists(atPath: dir.path) {
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-        return dir
+        AppGroupContainer.subdirectory(named: "CustomSounds")
     }
 
     public static func fileURL(for item: CustomSoundItem) -> URL {

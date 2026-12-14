@@ -2,31 +2,25 @@ import Foundation
 import Observation
 
 public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
-    case monitor = 0
-    case rules = 1
-    case emergency = 2
-    case studio = 3
-    case insights = 4
+    case studio = 0
+    case defense = 1
+    case archive = 2
 
     public var id: Int { rawValue }
 
     public var title: String {
         switch self {
-        case .monitor: return "監控"
-        case .rules: return "規則"
-        case .emergency: return "緊急"
-        case .studio: return "警報"
-        case .insights: return "紀錄"
+        case .studio: return "片場"
+        case .defense: return "防線"
+        case .archive: return "影展"
         }
     }
 
     public var symbolName: String {
         switch self {
-        case .monitor: return "dot.radiowaves.left.and.right"
-        case .rules: return "clock.badge.exclamationmark"
-        case .emergency: return "key.radiowaves.forward"
-        case .studio: return "waveform.path.ecg"
-        case .insights: return "chart.bar.xaxis"
+        case .studio: return "camera.aperture"
+        case .defense: return "shield"
+        case .archive: return "rectangle.stack"
         }
     }
 }
@@ -36,10 +30,13 @@ public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
 public final class AppRouter {
     public static let shared = AppRouter()
 
-    public var selectedTab: RootTab = .monitor
+    public var selectedTab: RootTab = .studio
     public var emergencyPreselectedAppID: UUID?
+    public var emergencyFromActiveBreach: Bool = false
+    public var presentEmergencySheet: Bool = false
     public var presentOnboardingWizard: Bool = false
     public var presentQuickLockSheet: Bool = false
+    public var previewPoster: CinemaPoster?
 
     private init() {}
 
@@ -48,7 +45,16 @@ public final class AppRouter {
         AlarmCoordinator.shared.dismissActiveBreach(outcome: .escalatedToEmergency)
         AlarmAudioEngine.shared.stop(restoreVolume: true)
         emergencyPreselectedAppID = appID
-        selectedTab = .emergency
+        emergencyFromActiveBreach = false
+        presentEmergencySheet = true
+    }
+
+    public func routeToEmergencyPassFromBreach(forAppID appID: UUID?) {
+        AlarmCoordinator.shared.dismissActiveBreach(outcome: .escalatedToEmergency)
+        AlarmAudioEngine.shared.stop(restoreVolume: true)
+        emergencyPreselectedAppID = appID
+        emergencyFromActiveBreach = true
+        presentEmergencySheet = true
     }
 
     public func handleDeepLink(_ url: URL) {
@@ -113,6 +119,19 @@ public final class AppRouter {
 
         case "wizard":
             presentOnboardingWizard = true
+
+        case "studio":
+            selectedTab = .studio
+
+        case "action":
+            selectedTab = .studio
+            let minutesParam = components?.queryItems?.first(where: { $0.name == "minutes" })?.value
+            let requestedMinutes = minutesParam.flatMap(Int.init) ?? store.state.cinemaProfile.defaultFilmingMinutes
+            let clamped = max(5, min(180, requestedMinutes))
+            if let existing = store.state.activeFocusSession, !existing.isExpired() {
+                break
+            }
+            _ = store.startFilmingSession(title: "", durationMinutes: clamped)
 
         default:
             break

@@ -84,11 +84,22 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Phonebia 需要鬧鐘權限，用於在你設定的開拍專注計時殺青或通行證到期時可靠喚醒提醒。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Phonebia 需要相機權限，僅用於 L4 選配模式掃描你預先列印的實體 QR Code 鑰匙解除鎖定。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Phonebia 需要麥克風權限，讓您直接在 App 內錄製專屬的自訂語音提醒音（錄音僅儲存在本機裝置中）。</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>NotoSerifTC-Medium.ttf</string>
+		<string>NotoSerifTC-Bold.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

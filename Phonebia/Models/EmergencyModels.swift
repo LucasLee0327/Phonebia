@@ -151,6 +151,7 @@ public struct EmergencyAuditLog: Identifiable, Codable, Hashable, Sendable {
     public var frictionMode: EmergencyFrictionMode
     public var wasOverQuota: Bool
     public var isInstantShortPass: Bool
+    public var fromActiveBreach: Bool
     public var timestamp: Date
 
     public init(
@@ -163,6 +164,7 @@ public struct EmergencyAuditLog: Identifiable, Codable, Hashable, Sendable {
         frictionMode: EmergencyFrictionMode,
         wasOverQuota: Bool,
         isInstantShortPass: Bool = false,
+        fromActiveBreach: Bool = false,
         timestamp: Date = Date()
     ) {
         self.id = id
@@ -174,6 +176,22 @@ public struct EmergencyAuditLog: Identifiable, Codable, Hashable, Sendable {
         self.frictionMode = frictionMode
         self.wasOverQuota = wasOverQuota
         self.isInstantShortPass = isInstantShortPass
+        self.fromActiveBreach = fromActiveBreach
         self.timestamp = timestamp
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.appID = try container.decode(UUID.self, forKey: .appID)
+        self.appName = try container.decode(String.self, forKey: .appName)
+        self.reason = try container.decode(String.self, forKey: .reason)
+        self.durationMinutes = try container.decode(Int.self, forKey: .durationMinutes)
+        self.cooldownWaitedSeconds = try container.decode(Int.self, forKey: .cooldownWaitedSeconds)
+        self.frictionMode = try container.decode(EmergencyFrictionMode.self, forKey: .frictionMode)
+        self.wasOverQuota = try container.decode(Bool.self, forKey: .wasOverQuota)
+        self.isInstantShortPass = try container.decodeIfPresent(Bool.self, forKey: .isInstantShortPass) ?? false
+        self.fromActiveBreach = try container.decodeIfPresent(Bool.self, forKey: .fromActiveBreach) ?? false
+        self.timestamp = try container.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
     }
 }

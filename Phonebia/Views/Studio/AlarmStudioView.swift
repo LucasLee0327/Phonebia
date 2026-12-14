@@ -20,61 +20,119 @@ public struct AlarmStudioView: View {
     @State private var newCustomQuote: String = ""
     @State private var mediaErrorMessage: String?
 
-    public init() {}
+    public let isEmbedded: Bool
+
+    public init(isEmbedded: Bool = false) {
+        self.isEmbedded = isEmbedded
+    }
 
     public var body: some View {
-        NavigationStack {
-            Group {
-                if store.requiresPasscodeForSettings {
-                    SettingsLockedOverlayView(sectionTitle: "ALARM STUDIO")
-                } else {
-                    studioScrollContent
-                }
-            }
-            .background(IndustrialTheme.background.ignoresSafeArea())
-            .navigationTitle("警報與視覺實驗室")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        HapticAlarmEngine.shared.playHardwareClick()
-                        showPasscodeSetup = true
-                    } label: {
-                        Image(systemName: store.state.settingsLockEnabled ? "lock.fill" : "lock.open")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(store.state.settingsLockEnabled ? IndustrialTheme.signalOrange : IndustrialTheme.inkSecondary)
+        if isEmbedded {
+            studioBodyContent
+        } else {
+            NavigationStack {
+                Group {
+                    if store.requiresPasscodeForSettings {
+                        SettingsLockedOverlayView(sectionTitle: "ALARM STUDIO")
+                    } else {
+                        studioScrollContent
                     }
-                    .accessibilityLabel("設定密碼保護")
                 }
-            }
-            .sheet(isPresented: $showVoiceRecorder) {
-                VoiceRecorderSheet()
-            }
-            .sheet(isPresented: $showPasscodeSetup) {
-                PasscodeSetupSheet()
-            }
-            .sheet(isPresented: $showExtremeWarning) {
-                ExtremeModeWarningSheet {
-                    if let theme = pendingExtremeTheme {
-                        updateSettings { $0.theme = theme }
+                .background(IndustrialTheme.background.ignoresSafeArea())
+                .navigationTitle("警報與視覺實驗室")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            HapticAlarmEngine.shared.playHardwareClick()
+                            showPasscodeSetup = true
+                        } label: {
+                            Image(systemName: store.state.settingsLockEnabled ? "lock.fill" : "lock.open")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(store.state.settingsLockEnabled ? IndustrialTheme.signalOrange : IndustrialTheme.inkSecondary)
+                        }
+                        .accessibilityLabel("設定密碼保護")
                     }
-                    if let sound = pendingExtremeSound {
-                        updateSettings { $0.soundProfile = sound }
+                }
+                .sheet(isPresented: $showVoiceRecorder) {
+                    VoiceRecorderSheet()
+                }
+                .sheet(isPresented: $showPasscodeSetup) {
+                    PasscodeSetupSheet()
+                }
+                .sheet(isPresented: $showExtremeWarning) {
+                    ExtremeModeWarningSheet {
+                        if let theme = pendingExtremeTheme {
+                            updateSettings { $0.theme = theme }
+                        }
+                        if let sound = pendingExtremeSound {
+                            updateSettings { $0.soundProfile = sound }
+                        }
+                        pendingExtremeTheme = nil
+                        pendingExtremeSound = nil
                     }
-                    pendingExtremeTheme = nil
-                    pendingExtremeSound = nil
+                }
+                .onChange(of: pickedPhotoItems) { _, items in
+                    guard !items.isEmpty else { return }
+                    Task {
+                        await handlePickedPhotoItems(items)
+                    }
+                }
+                .onDisappear {
+                    if audio.isPreviewing {
+                        audio.stop(restoreVolume: false)
+                    }
                 }
             }
-            .onChange(of: pickedPhotoItems) { _, items in
-                guard !items.isEmpty else { return }
-                Task {
-                    await handlePickedPhotoItems(items)
+        }
+    }
+
+    private var studioBodyContent: some View {
+        VStack(spacing: 16) {
+            themeSelectorCard
+            customMediaCard
+            quoteBankCard
+            customAudioCard
+            builtInAudioCard
+            extremeAudioCard
+            audioPhysicsCard
+
+            Button {
+                HapticAlarmEngine.shared.playWarningBump()
+                coordinator.triggerTestAlarm(customSettings: settings)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.square.fill")
+                    Text("全螢幕實戰試拉警報")
                 }
+                .frame(maxWidth: .infinity)
             }
-            .onDisappear {
-                if audio.isPreviewing {
-                    audio.stop(restoreVolume: false)
+            .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.signalOrange))
+        }
+        .sheet(isPresented: $showVoiceRecorder) {
+            VoiceRecorderSheet()
+        }
+        .sheet(isPresented: $showExtremeWarning) {
+            ExtremeModeWarningSheet {
+                if let theme = pendingExtremeTheme {
+                    updateSettings { $0.theme = theme }
                 }
+                if let sound = pendingExtremeSound {
+                    updateSettings { $0.soundProfile = sound }
+                }
+                pendingExtremeTheme = nil
+                pendingExtremeSound = nil
+            }
+        }
+        .onChange(of: pickedPhotoItems) { _, items in
+            guard !items.isEmpty else { return }
+            Task {
+                await handlePickedPhotoItems(items)
+            }
+        }
+        .onDisappear {
+            if audio.isPreviewing {
+                audio.stop(restoreVolume: false)
             }
         }
     }
