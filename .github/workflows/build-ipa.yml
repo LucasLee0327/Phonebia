@@ -99,9 +99,12 @@ jobs:
           if [ -d "$APP_PATH" ]; then
             xcrun simctl boot "$SIM_UDID" || true
             xcrun simctl install "$SIM_UDID" "$APP_PATH" || true
-            xcrun simctl launch "$SIM_UDID" com.phonebia.app || true
-            sleep 3
-            xcrun simctl io "$SIM_UDID" screenshot build/screenshots/home.png || true
+            for screen in home defense archive poster breach; do
+              xcrun simctl launch --terminate-running-process "$SIM_UDID" com.phonebia.app --preview-screen "$screen" || true
+              sleep 3
+              xcrun simctl io "$SIM_UDID" screenshot "build/screenshots/${screen}.png" || true
+            done
+            ls -lh build/screenshots
           fi
 
       - name: Upload UI Screenshots Artifact

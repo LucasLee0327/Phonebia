@@ -36,6 +36,7 @@ public final class AppRouter {
     public var presentEmergencySheet: Bool = false
     public var presentOnboardingWizard: Bool = false
     public var presentQuickLockSheet: Bool = false
+    public var previewPoster: CinemaPoster?
 
     private init() {}
 

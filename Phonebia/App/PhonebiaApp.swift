@@ -35,6 +35,9 @@ public struct PhonebiaApp: App {
                 .sheet(isPresented: $router.presentQuickLockSheet) {
                     QuickLockSheet()
                 }
+                .sheet(item: $router.previewPoster) { poster in
+                    PosterDetailView(poster: poster)
+                }
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
@@ -49,13 +52,46 @@ public struct PhonebiaApp: App {
                         break
                     }
                 }
+                .onAppear {
+                    applyCIPreviewScreenIfRequested()
+                }
                 .task {
+                    guard !ProcessInfo.processInfo.arguments.contains("--preview-screen") else {
+                        return
+                    }
                     _ = await NotificationService.shared.requestAuthorization()
                     let signatureInfo = store.signatureExpirationInfo()
                     NotificationService.shared.scheduleSideStoreResignReminder(
                         expirationDate: signatureInfo.expirationDate
                     )
                 }
+        }
+    }
+
+    @MainActor
+    private func applyCIPreviewScreenIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let idx = args.firstIndex(of: "--preview-screen"),
+              idx + 1 < args.count else {
+            return
+        }
+        let target = args[idx + 1].lowercased()
+        switch target {
+        case "home":
+            router.selectedTab = .studio
+        case "defense":
+            router.selectedTab = .defense
+        case "archive":
+            store.seedPreviewArchiveIfEmptyForCIScreenshot()
+            router.selectedTab = .archive
+        case "poster":
+            store.seedPreviewArchiveIfEmptyForCIScreenshot()
+            router.selectedTab = .archive
+            router.previewPoster = store.state.cinemaArchive.posters.first
+        case "breach":
+            coordinator.triggerTestCinemaBreach(level: 3)
+        default:
+            break
         }
     }
 }

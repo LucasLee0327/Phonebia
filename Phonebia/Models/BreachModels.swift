@@ -231,6 +231,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
     public var dailyDoubleBonusDate: Date?
     public var totalDoubleBonusCredits: Int
     public var qrKeyConfig: QRKeyConfig
+    public var cinemaArchive: CinemaArchiveState
 
     public init(
         schemaVersion: Int = 3,
@@ -269,7 +270,8 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         dailyDoubleBonusCount: Int = 0,
         dailyDoubleBonusDate: Date? = nil,
         totalDoubleBonusCredits: Int = 0,
-        qrKeyConfig: QRKeyConfig = QRKeyConfig()
+        qrKeyConfig: QRKeyConfig = QRKeyConfig(),
+        cinemaArchive: CinemaArchiveState = CinemaArchiveState()
     ) {
         self.schemaVersion = schemaVersion
         self.monitoredApps = monitoredApps
@@ -308,6 +310,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.dailyDoubleBonusDate = dailyDoubleBonusDate
         self.totalDoubleBonusCredits = totalDoubleBonusCredits
         self.qrKeyConfig = qrKeyConfig
+        self.cinemaArchive = cinemaArchive
     }
 
     public init(from decoder: Decoder) throws {
@@ -349,6 +352,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.dailyDoubleBonusDate = try container.decodeIfPresent(Date.self, forKey: .dailyDoubleBonusDate)
         self.totalDoubleBonusCredits = try container.decodeIfPresent(Int.self, forKey: .totalDoubleBonusCredits) ?? 0
         self.qrKeyConfig = try container.decodeIfPresent(QRKeyConfig.self, forKey: .qrKeyConfig) ?? QRKeyConfig()
+        self.cinemaArchive = try container.decodeIfPresent(CinemaArchiveState.self, forKey: .cinemaArchive) ?? CinemaArchiveState()
     }
 
     public static func seededDefault(now: Date = Date()) -> PhonebiaState {

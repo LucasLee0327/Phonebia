@@ -701,12 +701,21 @@ public final class PhonebiaStore {
     public func seizeTonightPosterAsNG(at date: Date = Date()) {
         state.isTonightPosterSeizedNG = true
         state.tonightPosterSeizedAt = date
+        let key = PosterEngine.dayKey(for: date)
+        for idx in state.cinemaArchive.posters.indices where state.cinemaArchive.posters[idx].dayKey == key {
+            state.cinemaArchive.posters[idx].isSeizedNG = true
+        }
         save()
     }
 
     public func redeemTonightPosterNG() {
         state.isTonightPosterSeizedNG = false
         state.tonightPosterSeizedAt = nil
+        let now = Date()
+        for idx in state.cinemaArchive.posters.indices where state.cinemaArchive.posters[idx].isSeizedNG {
+            state.cinemaArchive.posters[idx].isSeizedNG = false
+            state.cinemaArchive.posters[idx].redeemedAt = now
+        }
         save()
     }
 
@@ -895,6 +904,134 @@ public final class PhonebiaStore {
     public func regenerateQRKeyToken() {
         state.qrKeyConfig.secretToken = UUID().uuidString
         save()
+    }
+
+    // MARK: - Cinema Archive (Dailies & Nightly Posters)
+
+    @discardableResult
+    public func refreshUnlockedPosterStyles(
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Set<PosterGenreStyle> {
+        let evaluated = PosterEngine.evaluateUnlockedStyles(in: state, at: date, calendar: calendar)
+        state.cinemaArchive.unlockedStyles = Set(evaluated.map(\.rawValue))
+        save()
+        return evaluated
+    }
+
+    @discardableResult
+    public func claimTodayDailiesCard(
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> DailiesCard? {
+        guard PosterEngine.canClaimDailies(in: state, at: date, calendar: calendar) else {
+            return nil
+        }
+        let card = PosterEngine.generateDailiesCard(in: state, at: date, calendar: calendar)
+        state.cinemaArchive.dailiesCards.insert(card, at: 0)
+        if state.cinemaArchive.dailiesCards.count > 365 {
+            state.cinemaArchive.dailiesCards = Array(state.cinemaArchive.dailiesCards.prefix(365))
+        }
+        save()
+        return card
+    }
+
+    @discardableResult
+    public func developTonightPoster(
+        preferredTemplate: PosterLayoutTemplate? = nil,
+        preferredStyle: PosterGenreStyle? = nil,
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> CinemaPoster {
+        let unlocked = PosterEngine.evaluateUnlockedStyles(in: state, at: date, calendar: calendar)
+        state.cinemaArchive.unlockedStyles = Set(unlocked.map(\.rawValue))
+
+        let poster = PosterEngine.generateNightlyPoster(
+            in: state,
+            preferredTemplate: preferredTemplate,
+            preferredStyle: preferredStyle,
+            at: date,
+            calendar: calendar
+        )
+        state.cinemaArchive.posters.removeAll { $0.dayKey == poster.dayKey }
+        state.cinemaArchive.posters.insert(poster, at: 0)
+        if state.cinemaArchive.posters.count > 365 {
+            state.cinemaArchive.posters = Array(state.cinemaArchive.posters.prefix(365))
+        }
+        save()
+        return poster
+    }
+
+    public func seedPreviewArchiveIfEmptyForCIScreenshot(now: Date = Date()) {
+        if state.completedFocusReels.isEmpty {
+            state.completedFocusReels.append(
+                CompletedFocusReel(
+                    title: "內科學導讀",
+                    startedAt: now.addingTimeInterval(-3600),
+                    endedAt: now.addingTimeInterval(-900),
+                    durationMinutes: 45,
+                    completedNormally: true
+                )
+            )
+        }
+        let key = PosterEngine.dayKey(for: now)
+        if state.cinemaArchive.dailiesCards.isEmpty {
+            state.cinemaArchive.dailiesCards.append(
+                DailiesCard(
+                    dayKey: key,
+                    createdAt: now,
+                    focusMinutes: 45,
+                    focusSessions: 1,
+                    blockedCount: 3,
+                    stickerTitle: "金馬場記板",
+                    stickerSymbol: "clapperboard.fill",
+                    note: "上午膠捲曝光紮實，今晚適合在暗房沖洗一張高對比精品海報。"
+                )
+            )
+        }
+        if state.cinemaArchive.posters.isEmpty {
+            state.cinemaArchive.posters = [
+                CinemaPoster(
+                    dayKey: key,
+                    createdAt: now,
+                    title: "《內科學導讀的勝利》",
+                    subtitle: "今日累積 45 分鐘深度片場時間，擊退 3 次演算法誘惑。",
+                    directorCredit: "導演：你｜擊退誘惑 3 次｜有效鏡頭 45 分鐘",
+                    layoutTemplate: .centeredMinimalOculus,
+                    genreStyle: .kodakWarmDoc,
+                    focusMinutes: 45,
+                    blockedCount: 3,
+                    soberPercent: 98,
+                    isSeizedNG: false
+                ),
+                CinemaPoster(
+                    dayKey: "2026-12-13",
+                    createdAt: now.addingTimeInterval(-86400),
+                    title: "《凌晨兩點的清醒者》",
+                    subtitle: "在城市最安靜的 35mm 底片上，留下 60 分鐘純粹星光。",
+                    directorCredit: "導演：你｜擊退誘惑 4 次｜有效鏡頭 60 分鐘",
+                    layoutTemplate: .tealOrangeSplit,
+                    genreStyle: .midnightNeon,
+                    focusMinutes: 60,
+                    blockedCount: 4,
+                    soberPercent: 99,
+                    isSeizedNG: false
+                ),
+                CinemaPoster(
+                    dayKey: "2026-12-12",
+                    createdAt: now.addingTimeInterval(-172800),
+                    title: "《35mm 的安靜白晝》",
+                    subtitle: "把大拇指的衝動留在暗房門外，今天依然是自己人生的導演。",
+                    directorCredit: "導演：你｜擊退誘惑 2 次｜有效鏡頭 25 分鐘",
+                    layoutTemplate: .festivalLaurelSpotlight,
+                    genreStyle: .imaxGold,
+                    focusMinutes: 25,
+                    blockedCount: 2,
+                    soberPercent: 96,
+                    isSeizedNG: false
+                )
+            ]
+        }
     }
 
     // MARK: - Onboarding & SideStore 7-Day Signature Tracker
