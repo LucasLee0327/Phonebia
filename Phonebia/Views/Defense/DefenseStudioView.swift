@@ -77,35 +77,72 @@ public struct DefenseStudioView: View {
 
     private var escalationPreviewCard: some View {
         let level = store.state.escalationState.currentLevel
+        let settings = store.state.alarmSettings
         return CelluloidCard(borderColor: level >= 2 ? CinemaTheme.safelightRed.opacity(0.55) : CinemaTheme.hairline) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 ReelSectionHeader(
                     "L0-L4",
-                    title: "防麻木階梯狀態",
+                    title: "防麻木階梯與社死引爆器",
                     trailing: "CURRENT L\(level)"
                 )
                 HStack(spacing: 6) {
                     ForEach(0...4, id: \.self) { tier in
-                        VStack(spacing: 4) {
-                            Text("L\(tier)")
-                                .font(CinemaTheme.mono(11, weight: .bold))
-                                .foregroundStyle(tier <= level ? CinemaTheme.cinemaObsidian : CinemaTheme.silverHalideSecondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(
-                                    tier <= level
-                                        ? (tier >= 3 ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
-                                        : CinemaTheme.elevatedReel
-                                )
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
+                        Text("L\(tier)")
+                            .font(CinemaTheme.mono(11, weight: .bold))
+                            .foregroundStyle(tier <= level ? CinemaTheme.cinemaObsidian : CinemaTheme.silverHalideSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(
+                                tier <= level
+                                    ? (tier >= 3 ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
+                                    : CinemaTheme.elevatedReel
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                 }
-                Text("L0 手滑緩衝 → L1 場記板 → L2 八卦號外與 2.0s 倒數 → L3 膠捲燒熔 → L4 實體鑰匙（Phase 2 完整啟用）。")
-                    .font(.caption)
-                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+
+                Toggle("啟用 30m 累加防麻木升級（L0–L4）", isOn: settingsBinding(\.escalationEnabled))
+                Toggle("L2+ 啟用 2.0 秒社死倒數引爆條", isOn: settingsBinding(\.detonationCountdownEnabled))
+                Toggle("配戴耳機／藍牙自動切最高觸覺模式", isOn: settingsBinding(\.headphoneAutoSilentHaptic))
+                Toggle("夜間 Quiet Hours（23:00–07:00）僅震動不響鈴", isOn: Binding(
+                    get: { store.state.alarmSettings.quietHours.isEnabled },
+                    set: { val in
+                        var s = store.state.alarmSettings
+                        s.quietHours.isEnabled = val
+                        store.updateAlarmSettings(s)
+                    }
+                ))
+                Toggle("啟用 L4 最高警戒鎖定（Opt-in）", isOn: settingsBinding(\.l4OptInEnabled))
+
+                HStack(spacing: 8) {
+                    ForEach(1...4, id: \.self) { testLevel in
+                        Button("試拉 L\(testLevel)") {
+                            HapticAlarmEngine.shared.playHardwareClick()
+                            AlarmCoordinator.shared.triggerTestCinemaBreach(level: testLevel)
+                        }
+                        .font(CinemaTheme.mono(11, weight: .bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(CinemaTheme.elevatedReel)
+                        .foregroundStyle(testLevel >= 3 ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                }
             }
+            .font(.caption)
+            .tint(CinemaTheme.kodakGold)
         }
+    }
+
+    private func settingsBinding(_ keyPath: WritableKeyPath<AlarmSettings, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { store.state.alarmSettings[keyPath: keyPath] },
+            set: { val in
+                var s = store.state.alarmSettings
+                s[keyPath: keyPath] = val
+                store.updateAlarmSettings(s)
+            }
+        )
     }
 
     private var costAndRedirectPlaceholderView: some View {

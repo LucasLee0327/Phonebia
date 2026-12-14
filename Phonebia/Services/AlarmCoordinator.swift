@@ -13,6 +13,10 @@ public struct ActiveBreachSession: Identifiable, Hashable, Sendable {
     public let graceWindowSeconds: Double
     public let selectedMediaID: UUID?
     public let escalationLevel: Int
+    public let takeNumber: Int
+    public let detonationMode: DetonationOutputMode
+    public let activeFocusTitle: String?
+    public let weeklyAppBreachCount: Int
 
     public init(
         id: UUID,
@@ -25,7 +29,11 @@ public struct ActiveBreachSession: Identifiable, Hashable, Sendable {
         isTestPreview: Bool,
         graceWindowSeconds: Double,
         selectedMediaID: UUID? = nil,
-        escalationLevel: Int = 0
+        escalationLevel: Int = 0,
+        takeNumber: Int = 1,
+        detonationMode: DetonationOutputMode = .acousticAndVisual,
+        activeFocusTitle: String? = nil,
+        weeklyAppBreachCount: Int = 1
     ) {
         self.id = id
         self.eventID = eventID
@@ -38,6 +46,10 @@ public struct ActiveBreachSession: Identifiable, Hashable, Sendable {
         self.graceWindowSeconds = graceWindowSeconds
         self.selectedMediaID = selectedMediaID
         self.escalationLevel = escalationLevel
+        self.takeNumber = takeNumber
+        self.detonationMode = detonationMode
+        self.activeFocusTitle = activeFocusTitle
+        self.weeklyAppBreachCount = weeklyAppBreachCount
     }
 }
 
@@ -91,17 +103,49 @@ public final class AlarmCoordinator {
             return
         }
         let settings = store.state.alarmSettings
+        let now = Date()
 
         if activeBreach != nil {
             stopHardwareOutputsOnly()
         }
+
+        let effectiveLevel: Int
+        if settings.escalationEnabled {
+            let result = EscalationEngine.registerBreach(
+                state: store.state.escalationState,
+                at: now,
+                l4OptInEnabled: settings.l4OptInEnabled
+            )
+            store.updateEscalationState(result.updatedState)
+            effectiveLevel = result.effectiveLevel
+        } else {
+            effectiveLevel = 1
+        }
+
+        if effectiveLevel >= 3 {
+            store.seizeTonightPosterAsNG(at: now)
+        }
+
+        let detonationMode = AudioRouteDetector.resolveDetonationMode(
+            isHeadphoneConnected: AudioRouteDetector.isHeadphoneOrBluetoothConnected(),
+            headphoneAutoSilentHaptic: settings.headphoneAutoSilentHaptic,
+            quietHours: settings.quietHours,
+            at: now
+        )
+        let graceSeconds: Double = effectiveLevel >= 2
+            ? (settings.detonationCountdownEnabled ? 2.0 : settings.graceWindowSeconds)
+            : settings.graceWindowSeconds
+
+        let takeNum = RuleEngine.todayBreachCount(in: store.state, at: now) + 1
+        let weeklyCount = store.weeklyBreachCount(for: app.id, now: now) + 1
+        let focusTitle = store.state.activeFocusSession?.title
 
         let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
         lastPickedHeadline = copy.headline
         let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
         lastPickedMediaID = pickedMedia?.id
 
-        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle)
+        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle, at: now)
         let session = ActiveBreachSession(
             id: UUID(),
             eventID: eventID,
@@ -109,11 +153,15 @@ public final class AlarmCoordinator {
             ruleTitle: ruleTitle,
             warningHeadline: copy.headline,
             warningBadge: copy.badge,
-            startedAt: Date(),
+            startedAt: now,
             isTestPreview: false,
-            graceWindowSeconds: settings.graceWindowSeconds,
+            graceWindowSeconds: graceSeconds,
             selectedMediaID: pickedMedia?.id,
-            escalationLevel: store.state.escalationState.currentLevel
+            escalationLevel: effectiveLevel,
+            takeNumber: takeNum,
+            detonationMode: detonationMode,
+            activeFocusTitle: focusTitle,
+            weeklyAppBreachCount: weeklyCount
         )
         beginSession(session, settings: settings)
     }
@@ -124,17 +172,32 @@ public final class AlarmCoordinator {
             return
         }
         let settings = store.state.alarmSettings
+        let now = Date()
 
         if activeBreach != nil {
             stopHardwareOutputsOnly(deactivateAudioSession: false)
         }
+
+        let effectiveLevel = max(2, store.state.escalationState.currentLevel)
+        if effectiveLevel >= 3 {
+            store.seizeTonightPosterAsNG(at: now)
+        }
+
+        let detonationMode = AudioRouteDetector.resolveDetonationMode(
+            isHeadphoneConnected: AudioRouteDetector.isHeadphoneOrBluetoothConnected(),
+            headphoneAutoSilentHaptic: settings.headphoneAutoSilentHaptic,
+            quietHours: settings.quietHours,
+            at: now
+        )
+        let takeNum = RuleEngine.todayBreachCount(in: store.state, at: now) + 1
+        let weeklyCount = store.weeklyBreachCount(for: app.id, now: now) + 1
 
         let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
         lastPickedHeadline = copy.headline
         let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
         lastPickedMediaID = pickedMedia?.id
 
-        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle)
+        let eventID = store.recordBreachStart(app: app, ruleTitle: ruleTitle, at: now)
         let session = ActiveBreachSession(
             id: UUID(),
             eventID: eventID,
@@ -142,11 +205,15 @@ public final class AlarmCoordinator {
             ruleTitle: ruleTitle,
             warningHeadline: copy.headline,
             warningBadge: copy.badge,
-            startedAt: Date(),
+            startedAt: now,
             isTestPreview: false,
             graceWindowSeconds: 0.0,
             selectedMediaID: pickedMedia?.id,
-            escalationLevel: max(2, store.state.escalationState.currentLevel)
+            escalationLevel: effectiveLevel,
+            takeNumber: takeNum,
+            detonationMode: detonationMode,
+            activeFocusTitle: store.state.activeFocusSession?.title,
+            weeklyAppBreachCount: weeklyCount
         )
         beginSession(session, settings: settings, interruptOtherAudio: true)
         NotificationService.shared.schedulePassExpiryAlarmActiveNotification(appName: app.name)
@@ -176,6 +243,54 @@ public final class AlarmCoordinator {
             selectedMediaID: pickedMedia?.id
         )
         beginSession(session, settings: settings)
+    }
+
+    public func triggerTestCinemaBreach(level: Int) {
+        let store = PhonebiaStore.shared
+        let settings = store.state.alarmSettings
+        let now = Date()
+        let clampedLevel = max(1, min(4, level))
+        let sampleApp = store.state.monitoredApps.first
+            ?? MonitoredAppPreset.catalog[0].toMonitoredApp()
+
+        let detonationMode = AudioRouteDetector.resolveDetonationMode(
+            isHeadphoneConnected: AudioRouteDetector.isHeadphoneOrBluetoothConnected(),
+            headphoneAutoSilentHaptic: settings.headphoneAutoSilentHaptic,
+            quietHours: settings.quietHours,
+            at: now
+        )
+        let graceSeconds: Double = clampedLevel >= 2
+            ? (settings.detonationCountdownEnabled ? 2.0 : settings.graceWindowSeconds)
+            : settings.graceWindowSeconds
+
+        let copy = settings.pickWarningCopy(avoiding: lastPickedHeadline)
+        lastPickedHeadline = copy.headline
+        let pickedMedia = settings.pickCustomMedia(from: store.state.customMedia, avoiding: lastPickedMediaID)
+        lastPickedMediaID = pickedMedia?.id
+
+        let session = ActiveBreachSession(
+            id: UUID(),
+            eventID: nil,
+            app: sampleApp,
+            ruleTitle: "L\(clampedLevel) 演練測試",
+            warningHeadline: copy.headline,
+            warningBadge: copy.badge,
+            startedAt: now,
+            isTestPreview: true,
+            graceWindowSeconds: graceSeconds,
+            selectedMediaID: pickedMedia?.id,
+            escalationLevel: clampedLevel,
+            takeNumber: max(1, RuleEngine.todayBreachCount(in: store.state, at: now) + 1),
+            detonationMode: detonationMode,
+            activeFocusTitle: store.state.activeFocusSession?.title ?? "讀內科",
+            weeklyAppBreachCount: max(1, store.weeklyBreachCount(for: sampleApp.id, now: now) + 1)
+        )
+        beginSession(session, settings: settings)
+    }
+
+    public func redeemActiveBreach(outcome: BreachOutcome = .dismissed) {
+        PhonebiaStore.shared.redeemTonightPosterNG()
+        dismissActiveBreach(outcome: outcome)
     }
 
     public func dismissActiveBreach(outcome: BreachOutcome = .dismissed) {
@@ -249,7 +364,7 @@ public final class AlarmCoordinator {
     public func handleSceneDidBecomeActive(now: Date = Date()) {
         guard let leftAt = backgroundedBreachAt else { return }
         backgroundedBreachAt = nil
-        if activeBreach != nil && now.timeIntervalSince(leftAt) >= 30.0 {
+        if activeBreach != nil && EscalationEngine.shouldSettleBackgroundLeave(leftAt: leftAt, returnedAt: now) {
             dismissActiveBreach(outcome: .abortedInGraceWindow)
         }
     }
@@ -263,8 +378,8 @@ public final class AlarmCoordinator {
         aftermathSummary = nil
         activeBreach = session
 
-        if settings.hapticsEnabled {
-            HapticAlarmEngine.shared.startAlarmHaptics(profile: settings.soundProfile)
+        if settings.hapticsEnabled && session.escalationLevel <= 1 {
+            HapticAlarmEngine.shared.playClapperboardDoubleTap()
         }
 
         if session.graceWindowSeconds > 0.1 {
@@ -283,14 +398,52 @@ public final class AlarmCoordinator {
                     if remaining <= 0.0 {
                         timer.invalidate()
                         self.graceTimer = nil
-                        self.startAudioNow(settings: settings, appName: session.app.name, interruptOtherAudio: interruptOtherAudio)
+                        self.triggerDetonationOutput(
+                            for: current,
+                            settings: settings,
+                            interruptOtherAudio: interruptOtherAudio
+                        )
                     }
                 }
             }
         } else {
             graceRemainingSeconds = 0
-            startAudioNow(settings: settings, appName: session.app.name, interruptOtherAudio: interruptOtherAudio)
+            triggerDetonationOutput(
+                for: session,
+                settings: settings,
+                interruptOtherAudio: interruptOtherAudio
+            )
         }
+    }
+
+    private func triggerDetonationOutput(
+        for session: ActiveBreachSession,
+        settings: AlarmSettings,
+        interruptOtherAudio: Bool
+    ) {
+        guard activeBreach?.id == session.id else { return }
+        if session.escalationLevel <= 1 {
+            isAlarmSounding = false
+            if settings.hapticsEnabled {
+                HapticAlarmEngine.shared.playClapperboardDoubleTap()
+            }
+            return
+        }
+
+        if session.detonationMode.isSilentHapticOnly {
+            isAlarmSounding = false
+            HapticAlarmEngine.shared.startMaxIntensitySilentHaptics()
+            return
+        }
+
+        if settings.hapticsEnabled {
+            HapticAlarmEngine.shared.startAlarmHaptics(profile: settings.soundProfile)
+        }
+        startAudioNow(
+            settings: settings,
+            appName: session.app.name,
+            interruptOtherAudio: interruptOtherAudio
+        )
     }
 
     private func startAudioNow(settings: AlarmSettings, appName: String, interruptOtherAudio: Bool = false) {

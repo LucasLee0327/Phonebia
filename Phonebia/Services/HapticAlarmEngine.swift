@@ -148,4 +148,86 @@ public final class HapticAlarmEngine {
         let gen = UINotificationFeedbackGenerator()
         gen.notificationOccurred(.warning)
     }
+
+    public func playClapperboardDoubleTap() {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
+            let gen = UIImpactFeedbackGenerator(style: .heavy)
+            gen.impactOccurred(intensity: 1.0)
+            return
+        }
+        prepareEngineIfNeeded()
+        guard let engine else {
+            let gen = UIImpactFeedbackGenerator(style: .heavy)
+            gen.impactOccurred(intensity: 1.0)
+            return
+        }
+        do {
+            try engine.start()
+            let events = [
+                CHHapticEvent(
+                    eventType: .hapticTransient,
+                    parameters: [
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
+                    ],
+                    relativeTime: 0
+                ),
+                CHHapticEvent(
+                    eventType: .hapticTransient,
+                    parameters: [
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.9),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85)
+                    ],
+                    relativeTime: 0.11
+                )
+            ]
+            let pattern = try CHHapticPattern(events: events, parameters: [])
+            let player = try engine.makePlayer(with: pattern)
+            try player.start(atTime: CHHapticTimeImmediate)
+        } catch {
+            let gen = UIImpactFeedbackGenerator(style: .heavy)
+            gen.impactOccurred(intensity: 1.0)
+        }
+    }
+
+    public func startMaxIntensitySilentHaptics() {
+        stop()
+        isRunning = true
+        prepareEngineIfNeeded()
+
+        fireMaxSilentPulse()
+        pulseTimer = Timer.scheduledTimer(withTimeInterval: 0.70, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isRunning else { return }
+                self.fireMaxSilentPulse()
+            }
+        }
+    }
+
+    private func fireMaxSilentPulse() {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics,
+              let engine else {
+            let fallback = UIImpactFeedbackGenerator(style: .heavy)
+            fallback.impactOccurred(intensity: 1.0)
+            return
+        }
+        do {
+            try engine.start()
+            let event = CHHapticEvent(
+                eventType: .hapticContinuous,
+                parameters: [
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)
+                ],
+                relativeTime: 0,
+                duration: 0.45
+            )
+            let pattern = try CHHapticPattern(events: [event], parameters: [])
+            let player = try engine.makePlayer(with: pattern)
+            try player.start(atTime: CHHapticTimeImmediate)
+        } catch {
+            let fallback = UIImpactFeedbackGenerator(style: .heavy)
+            fallback.impactOccurred(intensity: 1.0)
+        }
+    }
 }

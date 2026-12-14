@@ -20,7 +20,7 @@ public struct PhonebiaApp: App {
                     router.handleDeepLink(url)
                 }
                 .fullScreenCover(item: $coordinator.activeBreach) { session in
-                    BreachAlarmOverlayView(session: session)
+                    CinemaBreachOverlayView(session: session)
                         .interactiveDismissDisabled(true)
                 }
                 .fullScreenCover(item: $coordinator.aftermathSummary) { summary in

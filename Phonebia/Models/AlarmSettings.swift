@@ -267,6 +267,11 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
     public var dismissStyle: DismissStyle
     public var customHeadline: String
     public var customSubheadline: String
+    public var escalationEnabled: Bool
+    public var detonationCountdownEnabled: Bool
+    public var headphoneAutoSilentHaptic: Bool
+    public var quietHours: QuietHoursConfig
+    public var l4OptInEnabled: Bool
 
     public init(
         theme: WarningTheme = .clinicalAudit,
@@ -290,7 +295,12 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         rampUpSeconds: Double = 2.0,
         dismissStyle: DismissStyle = .instantConfirm,
         customHeadline: String = "非開放時段・請先停下來",
-        customSubheadline: String = "你正在打開自己設定要節制的 App。現在關掉，把時間留給更重要的事。"
+        customSubheadline: String = "你正在打開自己設定要節制的 App。現在關掉，把時間留給更重要的事。",
+        escalationEnabled: Bool = true,
+        detonationCountdownEnabled: Bool = true,
+        headphoneAutoSilentHaptic: Bool = true,
+        quietHours: QuietHoursConfig = QuietHoursConfig(),
+        l4OptInEnabled: Bool = false
     ) {
         self.theme = theme
         self.soundProfile = soundProfile
@@ -314,6 +324,11 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.dismissStyle = dismissStyle
         self.customHeadline = customHeadline
         self.customSubheadline = customSubheadline
+        self.escalationEnabled = escalationEnabled
+        self.detonationCountdownEnabled = detonationCountdownEnabled
+        self.headphoneAutoSilentHaptic = headphoneAutoSilentHaptic
+        self.quietHours = quietHours
+        self.l4OptInEnabled = l4OptInEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -345,6 +360,11 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.dismissStyle = try container.decodeIfPresent(DismissStyle.self, forKey: .dismissStyle) ?? defaults.dismissStyle
         self.customHeadline = try container.decodeIfPresent(String.self, forKey: .customHeadline) ?? defaults.customHeadline
         self.customSubheadline = try container.decodeIfPresent(String.self, forKey: .customSubheadline) ?? defaults.customSubheadline
+        self.escalationEnabled = try container.decodeIfPresent(Bool.self, forKey: .escalationEnabled) ?? defaults.escalationEnabled
+        self.detonationCountdownEnabled = try container.decodeIfPresent(Bool.self, forKey: .detonationCountdownEnabled) ?? defaults.detonationCountdownEnabled
+        self.headphoneAutoSilentHaptic = try container.decodeIfPresent(Bool.self, forKey: .headphoneAutoSilentHaptic) ?? defaults.headphoneAutoSilentHaptic
+        self.quietHours = try container.decodeIfPresent(QuietHoursConfig.self, forKey: .quietHours) ?? defaults.quietHours
+        self.l4OptInEnabled = try container.decodeIfPresent(Bool.self, forKey: .l4OptInEnabled) ?? defaults.l4OptInEnabled
     }
 
     public func pickCustomMedia(from items: [CustomMediaItem], avoiding previousID: UUID? = nil) -> CustomMediaItem? {

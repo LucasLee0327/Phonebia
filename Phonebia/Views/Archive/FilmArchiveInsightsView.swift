@@ -79,15 +79,17 @@ public struct FilmArchiveInsightsView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Image(systemName: "photo.artframe")
-                                .foregroundStyle(CinemaTheme.kodakGold)
+                            Image(systemName: store.state.isTonightPosterSeizedNG ? "seal.fill" : "photo.artframe")
+                                .foregroundStyle(store.state.isTonightPosterSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
                             Text("夜間暗房海報")
                                 .font(CinemaTheme.rounded(13, weight: .bold))
                                 .foregroundStyle(CinemaTheme.ivoryInk)
                         }
-                        Text("今日累積 \(focusMinutes) 分鐘鏡頭，晚間結算沖洗 9:16 專屬海報")
+                        Text(store.state.isTonightPosterSeizedNG
+                             ? "NG 待補拍封條已上鎖：需完成 L3 贖回才顯影（絕不銷毀）。"
+                             : "今日累積 \(focusMinutes) 分鐘鏡頭，晚間結算沖洗 9:16 專屬海報")
                             .font(.caption2)
-                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                            .foregroundStyle(store.state.isTonightPosterSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.silverHalideSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)

@@ -151,6 +151,11 @@ public final class PhonebiaStore {
             state.activeFocusSession = nil
             changed = true
         }
+        let decayed = EscalationEngine.applyingDecay(to: state.escalationState, at: now)
+        if decayed != state.escalationState {
+            state.escalationState = decayed
+            changed = true
+        }
         if changed && saveIfChanged {
             save()
         }
@@ -678,6 +683,40 @@ public final class PhonebiaStore {
         return record
     }
 
+    // MARK: - Escalation & Nightly Poster NG Seal
+
+    public func updateEscalationState(_ newState: EscalationState) {
+        state.escalationState = newState
+        save()
+    }
+
+    public func refreshEscalationDecay(now: Date = Date()) {
+        let decayed = EscalationEngine.applyingDecay(to: state.escalationState, at: now)
+        if decayed != state.escalationState {
+            state.escalationState = decayed
+            save()
+        }
+    }
+
+    public func seizeTonightPosterAsNG(at date: Date = Date()) {
+        state.isTonightPosterSeizedNG = true
+        state.tonightPosterSeizedAt = date
+        save()
+    }
+
+    public func redeemTonightPosterNG() {
+        state.isTonightPosterSeizedNG = false
+        state.tonightPosterSeizedAt = nil
+        save()
+    }
+
+    public func weeklyBreachCount(for appID: UUID, now: Date = Date()) -> Int {
+        let cutoff = now.addingTimeInterval(-7 * 24 * 3600)
+        return state.breachHistory.filter {
+            $0.appID == appID && $0.triggeredAt >= cutoff
+        }.count
+    }
+
     // MARK: - Filming Focus Sessions & Cinema Profile
 
     @discardableResult
@@ -780,6 +819,9 @@ public final class PhonebiaStore {
         state.usageRecords.removeAll()
         state.activeTrackedSession = nil
         state.completedFocusReels.removeAll()
+        state.escalationState = EscalationState()
+        state.isTonightPosterSeizedNG = false
+        state.tonightPosterSeizedAt = nil
         save()
     }
 }
