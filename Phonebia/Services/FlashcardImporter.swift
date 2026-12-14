@@ -118,12 +118,16 @@ public enum FlashcardImporter {
     // MARK: - RFC 4180 CSV / TSV Parser
 
     public static func parseRFC4180Rows(from text: String, separator: Character = ",") -> [[String]] {
+        let normalized = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+
         var rows: [[String]] = []
         var currentRow: [String] = []
         var currentField = ""
         var inQuotes = false
 
-        let chars = Array(text)
+        let chars = Array(normalized)
         var i = 0
         while i < chars.count {
             let ch = chars[i]
@@ -144,15 +148,7 @@ public enum FlashcardImporter {
                 } else if ch == separator {
                     currentRow.append(currentField)
                     currentField = ""
-                } else if ch == "\r" {
-                    if i + 1 < chars.count && chars[i + 1] == "\n" {
-                        i += 1
-                    }
-                    currentRow.append(currentField)
-                    rows.append(currentRow)
-                    currentRow = []
-                    currentField = ""
-                } else if ch == "\n" {
+                } else if ch == "\n" || ch == "\r" || ch == "\r\n" {
                     currentRow.append(currentField)
                     rows.append(currentRow)
                     currentRow = []
