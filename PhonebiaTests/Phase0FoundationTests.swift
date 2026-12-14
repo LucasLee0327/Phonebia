@@ -258,7 +258,7 @@ final class Phase0FoundationTests: XCTestCase {
         )
 
         let coordinator = AlarmCoordinator.shared
-        coordinator.triggerTestAlarm(customSettings: AlarmSettings(graceWindowSeconds: 1.5, hapticsEnabled: false))
+        coordinator.triggerTestAlarm(customSettings: AlarmSettings(hapticsEnabled: false, graceWindowSeconds: 1.5))
         XCTAssertNotNil(coordinator.activeBreach)
         coordinator.handleSceneDidEnterBackground()
         XCTAssertNil(coordinator.activeBreach)
