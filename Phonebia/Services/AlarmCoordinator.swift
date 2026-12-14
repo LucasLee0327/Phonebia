@@ -12,6 +12,7 @@ public struct ActiveBreachSession: Identifiable, Hashable, Sendable {
     public let isTestPreview: Bool
     public let graceWindowSeconds: Double
     public let selectedMediaID: UUID?
+    public let escalationLevel: Int
 
     public init(
         id: UUID,
@@ -23,7 +24,8 @@ public struct ActiveBreachSession: Identifiable, Hashable, Sendable {
         startedAt: Date,
         isTestPreview: Bool,
         graceWindowSeconds: Double,
-        selectedMediaID: UUID? = nil
+        selectedMediaID: UUID? = nil,
+        escalationLevel: Int = 0
     ) {
         self.id = id
         self.eventID = eventID
@@ -35,7 +37,15 @@ public struct ActiveBreachSession: Identifiable, Hashable, Sendable {
         self.isTestPreview = isTestPreview
         self.graceWindowSeconds = graceWindowSeconds
         self.selectedMediaID = selectedMediaID
+        self.escalationLevel = escalationLevel
     }
+}
+
+public enum BackgroundBreachAction: Equatable, Sendable {
+    case ignore
+    case dismissPreview
+    case abortInGraceOrLowLevel
+    case trackBackgroundLeave(requiredLeaveSeconds: TimeInterval)
 }
 
 public struct BreachAftermath: Identifiable, Hashable, Sendable {
@@ -54,6 +64,7 @@ public final class AlarmCoordinator {
     public var aftermathSummary: BreachAftermath?
     public private(set) var graceRemainingSeconds: Double = 0.0
     public private(set) var isAlarmSounding: Bool = false
+    public private(set) var backgroundedBreachAt: Date?
 
     private var graceTimer: Timer?
     private var lastPickedHeadline: String?
@@ -101,7 +112,8 @@ public final class AlarmCoordinator {
             startedAt: Date(),
             isTestPreview: false,
             graceWindowSeconds: settings.graceWindowSeconds,
-            selectedMediaID: pickedMedia?.id
+            selectedMediaID: pickedMedia?.id,
+            escalationLevel: store.state.escalationState.currentLevel
         )
         beginSession(session, settings: settings)
     }
@@ -133,7 +145,8 @@ public final class AlarmCoordinator {
             startedAt: Date(),
             isTestPreview: false,
             graceWindowSeconds: 0.0,
-            selectedMediaID: pickedMedia?.id
+            selectedMediaID: pickedMedia?.id,
+            escalationLevel: max(2, store.state.escalationState.currentLevel)
         )
         beginSession(session, settings: settings, interruptOtherAudio: true)
         NotificationService.shared.schedulePassExpiryAlarmActiveNotification(appName: app.name)
@@ -169,6 +182,7 @@ public final class AlarmCoordinator {
         guard let session = activeBreach else { return }
         stopHardwareOutputsOnly()
         activeBreach = nil
+        backgroundedBreachAt = nil
         NotificationService.shared.cancelPassExpiryAlarmActiveNotifications()
 
         let now = Date()
@@ -193,10 +207,51 @@ public final class AlarmCoordinator {
         aftermathSummary = nil
     }
 
-    public func handleSceneDidEnterBackground() {
+    public static func evaluateBackgroundAction(
+        session: ActiveBreachSession?,
+        graceRemainingSeconds: Double
+    ) -> BackgroundBreachAction {
+        guard let session else { return .ignore }
+        if session.isTestPreview {
+            return .dismissPreview
+        }
+        if graceRemainingSeconds > 0.02 || session.escalationLevel <= 1 {
+            return .abortInGraceOrLowLevel
+        }
+        return .trackBackgroundLeave(requiredLeaveSeconds: 30.0)
+    }
+
+    public func handleSceneDidEnterBackground(now: Date = Date()) {
         PhonebiaStore.shared.relockSettings()
-        guard let session = activeBreach, !session.isTestPreview else { return }
-        NotificationService.shared.scheduleBackgroundEscapeReminder(appName: session.app.name)
+        switch Self.evaluateBackgroundAction(
+            session: activeBreach,
+            graceRemainingSeconds: graceRemainingSeconds
+        ) {
+        case .ignore:
+            return
+        case .dismissPreview:
+            dismissActiveBreach(outcome: .abortedInGraceWindow)
+        case .abortInGraceOrLowLevel:
+            dismissActiveBreach(outcome: .abortedInGraceWindow)
+        case .trackBackgroundLeave:
+            guard let session = activeBreach else { return }
+            backgroundedBreachAt = now
+            graceTimer?.invalidate()
+            graceTimer = nil
+            graceRemainingSeconds = 0
+            NotificationService.shared.scheduleBackgroundEscapeReminder(appName: session.app.name)
+            if session.escalationLevel >= 3 {
+                stopHardwareOutputsOnly()
+            }
+        }
+    }
+
+    public func handleSceneDidBecomeActive(now: Date = Date()) {
+        guard let leftAt = backgroundedBreachAt else { return }
+        backgroundedBreachAt = nil
+        if activeBreach != nil && now.timeIntervalSince(leftAt) >= 30.0 {
+            dismissActiveBreach(outcome: .abortedInGraceWindow)
+        }
     }
 
     // MARK: - Internals
@@ -204,6 +259,7 @@ public final class AlarmCoordinator {
     private func beginSession(_ session: ActiveBreachSession, settings: AlarmSettings, interruptOtherAudio: Bool = false) {
         graceTimer?.invalidate()
         graceTimer = nil
+        backgroundedBreachAt = nil
         aftermathSummary = nil
         activeBreach = session
 

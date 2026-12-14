@@ -130,27 +130,35 @@ public enum RuleEngine {
         for app: MonitoredApp?,
         in state: PhonebiaState,
         at date: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        fromActiveBreach: Bool = false
     ) -> Int {
         var base = max(5, state.emergencyConfig.cooldownSeconds)
         if let app, app.strictness == .strict {
             base = Int(ceil(Double(base) * 1.5))
         }
-        guard state.emergencyConfig.dailyQuotaEnabled,
-              state.emergencyConfig.escalateCooldownWhenOverQuota else {
-            return base
+        let computed: Int
+        if state.emergencyConfig.dailyQuotaEnabled,
+           state.emergencyConfig.escalateCooldownWhenOverQuota {
+            let usedToday = todayEmergencyCount(in: state, at: date, calendar: calendar)
+            let overage = max(0, usedToday - state.emergencyConfig.dailyFreeQuota)
+            if overage > 0 || usedToday >= state.emergencyConfig.dailyFreeQuota {
+                // When quota is exhausted (usedToday == dailyFreeQuota), next request incurs penalty;
+                // each additional request doubles up to 4x.
+                let tier = max(1, min(3, overage + 1))
+                let multiplier = 1 << tier // 2x, 4x, 8x capped below
+                computed = min(300, base * min(4, multiplier))
+            } else {
+                computed = base
+            }
+        } else {
+            computed = base
         }
 
-        let usedToday = todayEmergencyCount(in: state, at: date, calendar: calendar)
-        let overage = max(0, usedToday - state.emergencyConfig.dailyFreeQuota)
-        guard overage > 0 || usedToday >= state.emergencyConfig.dailyFreeQuota else {
-            return base
+        if fromActiveBreach {
+            return max(30, computed)
         }
-        // When quota is exhausted (usedToday == dailyFreeQuota), next request incurs penalty;
-        // each additional request doubles up to 4x.
-        let tier = max(1, min(3, overage + 1))
-        let multiplier = 1 << tier // 2x, 4x, 8x capped below
-        return min(300, base * min(4, multiplier))
+        return computed
     }
 
     public static func effectivePassDurationOptions(
@@ -163,6 +171,26 @@ public enum RuleEngine {
         }
         let strictFiltered = baseOptions.filter { $0 <= 5 }
         return strictFiltered.isEmpty ? [min(5, baseOptions.first ?? 3)] : strictFiltered
+    }
+
+    public static func todayTrackedUsageSeconds(
+        in state: PhonebiaState,
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Int {
+        state.usageRecords
+            .filter { calendar.isDate($0.openedAt, inSameDayAs: date) }
+            .reduce(0) { $0 + $1.durationSeconds }
+    }
+
+    public static func totalTrackedUsageSeconds(in state: PhonebiaState) -> Int {
+        state.usageRecords.reduce(0) { $0 + $1.durationSeconds }
+    }
+
+    public static func averageTrackedSessionMinutes(in state: PhonebiaState) -> Double? {
+        guard state.usageRecords.count >= 3 else { return nil }
+        let total = totalTrackedUsageSeconds(in: state)
+        return (Double(total) / Double(state.usageRecords.count)) / 60.0
     }
 
     public static func hourlyBreachHistogram(

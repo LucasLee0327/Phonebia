@@ -16,6 +16,7 @@ public struct InsightsView: View {
                     hourlyHeatmapCard
                     honestyLedgerCard
                     recentBreachesCard
+                    sideloadSignatureCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -43,13 +44,16 @@ public struct InsightsView: View {
 
     private var summaryKPIs: some View {
         let totalBlocked = store.state.breachHistory.filter { $0.outcome.countsAsBlocked }.count
-        let savedMinutes = totalBlocked * 12
+        let totalTrackedSeconds = RuleEngine.totalTrackedUsageSeconds(in: store.state)
+        let trackedDisplay = store.state.usageRecords.isEmpty
+            ? "樣本收集中"
+            : "\(max(1, totalTrackedSeconds / 60)) 分鐘"
         let totalEmergency = store.state.emergencyLogs.count
         let streak = RuleEngine.currentStreakDays(in: store.state)
 
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
             kpiCard(title: "累計擊退次數", value: "\(totalBlocked)", accent: IndustrialTheme.signalOrange)
-            kpiCard(title: "估算挽回時間", value: "\(savedMinutes) 分鐘", accent: IndustrialTheme.safeEmerald)
+            kpiCard(title: "已追蹤使用時長", value: trackedDisplay, accent: IndustrialTheme.safeEmerald)
             kpiCard(title: "連續守戒天數", value: "\(streak) 天", accent: IndustrialTheme.inkPrimary)
             kpiCard(title: "緊急通行申請", value: "\(totalEmergency) 次", accent: IndustrialTheme.silentCyan)
         }
@@ -158,6 +162,15 @@ public struct InsightsView: View {
                                         .background(IndustrialTheme.silentCyan.opacity(0.18))
                                         .clipShape(RoundedRectangle(cornerRadius: 4))
                                 }
+                                if log.fromActiveBreach {
+                                    Text("攔截轉入")
+                                        .font(IndustrialTheme.mono(9, weight: .bold))
+                                        .foregroundStyle(IndustrialTheme.alertCrimson)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(IndustrialTheme.alertCrimson.opacity(0.18))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
                                 if log.wasOverQuota {
                                     Text("超額")
                                         .font(IndustrialTheme.mono(9, weight: .bold))
@@ -212,6 +225,47 @@ public struct InsightsView: View {
                         .padding(9)
                         .background(IndustrialTheme.elevatedSurface)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+        }
+    }
+
+    private var sideloadSignatureCard: some View {
+        let now = Date()
+        let info = store.signatureExpirationInfo()
+        let daysLeft = ProvisioningProfileReader.daysRemaining(until: info.expirationDate, now: now)
+        let warn = daysLeft <= 2
+        return HardwareCard(borderColor: warn ? IndustrialTheme.cautionAmber.opacity(0.6) : IndustrialTheme.hairline) {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeaderTag("CERT", title: "SideStore 側載簽章健康度")
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("剩餘 \(daysLeft) 天（到期：\(info.expirationDate.formatted(date: .abbreviated, time: .shortened))）")
+                            .font(IndustrialTheme.display(15, weight: .bold))
+                            .foregroundStyle(warn ? IndustrialTheme.cautionAmber : IndustrialTheme.safeEmerald)
+                        Text(info.isFromEmbeddedProfile
+                             ? "自動讀取簽章描述檔，到期前 24 小時將主動提醒續簽。"
+                             : "預設 7 天估算（模擬器或無描述檔），續簽後可點右側重設。")
+                            .font(.caption)
+                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                    }
+                    Spacer()
+                    if !info.isFromEmbeddedProfile {
+                        Button("我剛續簽") {
+                            HapticAlarmEngine.shared.playSuccessPulse()
+                            store.markResignedNow()
+                            let updated = store.signatureExpirationInfo()
+                            NotificationService.shared.scheduleSideStoreResignReminder(
+                                expirationDate: updated.expirationDate
+                            )
+                        }
+                        .font(IndustrialTheme.mono(12, weight: .bold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(IndustrialTheme.elevatedSurface)
+                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
                 }
             }

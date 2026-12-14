@@ -126,12 +126,16 @@ public final class NotificationService {
     }
 
     public func scheduleSideStoreResignReminder(from signedAt: Date) {
+        scheduleSideStoreResignReminder(expirationDate: signedAt.addingTimeInterval(7 * 24 * 3600))
+    }
+
+    public func scheduleSideStoreResignReminder(expirationDate: Date) {
         let center = UNUserNotificationCenter.current()
         let id = "phonebia.sidestore.resign"
         center.removePendingNotificationRequests(withIdentifiers: [id])
 
-        // Remind on Day 6 (24h before 7-day free sideload expiration)
-        let fireDate = signedAt.addingTimeInterval(6 * 24 * 3600)
+        // Remind 24h before provisioning profile expiration (Day 6 for 7-day certs)
+        let fireDate = expirationDate.addingTimeInterval(-24 * 3600)
         guard fireDate > Date() else { return }
 
         let content = UNMutableNotificationContent()

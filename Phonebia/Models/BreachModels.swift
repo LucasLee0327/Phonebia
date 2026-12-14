@@ -5,6 +5,7 @@ public enum BreachOutcome: String, Codable, Hashable, Sendable {
     case escalatedToEmergency = "escalatedToEmergency"
     case abortedInGraceWindow = "abortedInGraceWindow"
     case bypassedForCall = "bypassedForCall"
+    case redirectedToStudy = "redirectedToStudy"
 
     public var displayName: String {
         switch self {
@@ -12,11 +13,12 @@ public enum BreachOutcome: String, Codable, Hashable, Sendable {
         case .escalatedToEmergency: return "轉入緊急通道"
         case .abortedInGraceWindow: return "緩衝退回"
         case .bypassedForCall: return "通話自動放行"
+        case .redirectedToStudy: return "導流去讀書"
         }
     }
 
     public var countsAsBlocked: Bool {
-        self == .dismissed || self == .abortedInGraceWindow
+        self == .dismissed || self == .abortedInGraceWindow || self == .redirectedToStudy
     }
 }
 
@@ -81,6 +83,116 @@ public struct QuickLockSession: Codable, Hashable, Sendable {
     }
 }
 
+public struct EscalationState: Codable, Hashable, Sendable {
+    public var currentLevel: Int
+    public var lastBreachAt: Date?
+    public var lastLevelDecayAt: Date?
+    public var recentBreachTimestamps: [Date]
+
+    public init(
+        currentLevel: Int = 0,
+        lastBreachAt: Date? = nil,
+        lastLevelDecayAt: Date? = nil,
+        recentBreachTimestamps: [Date] = []
+    ) {
+        self.currentLevel = max(0, min(4, currentLevel))
+        self.lastBreachAt = lastBreachAt
+        self.lastLevelDecayAt = lastLevelDecayAt
+        self.recentBreachTimestamps = recentBreachTimestamps
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawLevel = try container.decodeIfPresent(Int.self, forKey: .currentLevel) ?? 0
+        self.currentLevel = max(0, min(4, rawLevel))
+        self.lastBreachAt = try container.decodeIfPresent(Date.self, forKey: .lastBreachAt)
+        self.lastLevelDecayAt = try container.decodeIfPresent(Date.self, forKey: .lastLevelDecayAt)
+        self.recentBreachTimestamps = try container.decodeIfPresent([Date].self, forKey: .recentBreachTimestamps) ?? []
+    }
+}
+
+public struct TrackedAppSession: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var appID: UUID
+    public var appName: String
+    public var openedAt: Date
+    public var intentPurpose: String
+    public var grantedMinutes: Int?
+    public var isEmergencyPass: Bool
+
+    public init(
+        id: UUID = UUID(),
+        appID: UUID,
+        appName: String,
+        openedAt: Date = Date(),
+        intentPurpose: String = "",
+        grantedMinutes: Int? = nil,
+        isEmergencyPass: Bool = false
+    ) {
+        self.id = id
+        self.appID = appID
+        self.appName = appName
+        self.openedAt = openedAt
+        self.intentPurpose = intentPurpose
+        self.grantedMinutes = grantedMinutes
+        self.isEmergencyPass = isEmergencyPass
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.appID = try container.decode(UUID.self, forKey: .appID)
+        self.appName = try container.decode(String.self, forKey: .appName)
+        self.openedAt = try container.decode(Date.self, forKey: .openedAt)
+        self.intentPurpose = try container.decodeIfPresent(String.self, forKey: .intentPurpose) ?? ""
+        self.grantedMinutes = try container.decodeIfPresent(Int.self, forKey: .grantedMinutes)
+        self.isEmergencyPass = try container.decodeIfPresent(Bool.self, forKey: .isEmergencyPass) ?? false
+    }
+}
+
+public struct AppUsageRecord: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var appID: UUID
+    public var appName: String
+    public var openedAt: Date
+    public var closedAt: Date
+    public var durationSeconds: Int
+    public var intentPurpose: String
+    public var isEmergencyPass: Bool
+
+    public init(
+        id: UUID = UUID(),
+        appID: UUID,
+        appName: String,
+        openedAt: Date,
+        closedAt: Date,
+        durationSeconds: Int,
+        intentPurpose: String = "",
+        isEmergencyPass: Bool = false
+    ) {
+        self.id = id
+        self.appID = appID
+        self.appName = appName
+        self.openedAt = openedAt
+        self.closedAt = closedAt
+        self.durationSeconds = max(0, durationSeconds)
+        self.intentPurpose = intentPurpose
+        self.isEmergencyPass = isEmergencyPass
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.appID = try container.decode(UUID.self, forKey: .appID)
+        self.appName = try container.decode(String.self, forKey: .appName)
+        self.openedAt = try container.decode(Date.self, forKey: .openedAt)
+        self.closedAt = try container.decode(Date.self, forKey: .closedAt)
+        self.durationSeconds = max(0, try container.decodeIfPresent(Int.self, forKey: .durationSeconds) ?? 0)
+        self.intentPurpose = try container.decodeIfPresent(String.self, forKey: .intentPurpose) ?? ""
+        self.isEmergencyPass = try container.decodeIfPresent(Bool.self, forKey: .isEmergencyPass) ?? false
+    }
+}
+
 public struct PhonebiaState: Codable, Hashable, Sendable {
     public var schemaVersion: Int
     public var monitoredApps: [MonitoredApp]
@@ -104,9 +216,12 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
     public var safariAutoTriggerAlarm: Bool
     public var lastSafariSyncedAt: Date?
     public var allowAccessDuringCalls: Bool
+    public var escalationState: EscalationState
+    public var activeTrackedSession: TrackedAppSession?
+    public var usageRecords: [AppUsageRecord]
 
     public init(
-        schemaVersion: Int = 2,
+        schemaVersion: Int = 3,
         monitoredApps: [MonitoredApp] = [],
         blockedWebsites: [BlockedWebsite] = [],
         schedules: [ScheduleRule] = [],
@@ -127,7 +242,10 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         lastDetectedAppName: String? = nil,
         safariAutoTriggerAlarm: Bool = true,
         lastSafariSyncedAt: Date? = nil,
-        allowAccessDuringCalls: Bool = true
+        allowAccessDuringCalls: Bool = true,
+        escalationState: EscalationState = EscalationState(),
+        activeTrackedSession: TrackedAppSession? = nil,
+        usageRecords: [AppUsageRecord] = []
     ) {
         self.schemaVersion = schemaVersion
         self.monitoredApps = monitoredApps
@@ -151,6 +269,9 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.safariAutoTriggerAlarm = safariAutoTriggerAlarm
         self.lastSafariSyncedAt = lastSafariSyncedAt
         self.allowAccessDuringCalls = allowAccessDuringCalls
+        self.escalationState = escalationState
+        self.activeTrackedSession = activeTrackedSession
+        self.usageRecords = usageRecords
     }
 
     public init(from decoder: Decoder) throws {
@@ -177,6 +298,9 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.safariAutoTriggerAlarm = try container.decodeIfPresent(Bool.self, forKey: .safariAutoTriggerAlarm) ?? true
         self.lastSafariSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSafariSyncedAt)
         self.allowAccessDuringCalls = try container.decodeIfPresent(Bool.self, forKey: .allowAccessDuringCalls) ?? true
+        self.escalationState = try container.decodeIfPresent(EscalationState.self, forKey: .escalationState) ?? EscalationState()
+        self.activeTrackedSession = try container.decodeIfPresent(TrackedAppSession.self, forKey: .activeTrackedSession)
+        self.usageRecords = try container.decodeIfPresent([AppUsageRecord].self, forKey: .usageRecords) ?? []
     }
 
     public static func seededDefault(now: Date = Date()) -> PhonebiaState {
@@ -202,7 +326,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         )
 
         return PhonebiaState(
-            schemaVersion: 1,
+            schemaVersion: 3,
             monitoredApps: [facebook, instagram],
             schedules: [overnightSchedule, daytimeFocusSchedule],
             emergencyConfig: EmergencyConfig(),

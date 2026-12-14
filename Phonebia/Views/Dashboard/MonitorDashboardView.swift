@@ -22,7 +22,6 @@ public struct MonitorDashboardView: View {
                         activePassesSection
                     }
                     monitoredAppsRack
-                    sideloadHealthCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -309,38 +308,6 @@ public struct MonitorDashboardView: View {
                     .padding(12)
                     .background(IndustrialTheme.elevatedSurface)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-            }
-        }
-    }
-
-    private var sideloadHealthCard: some View {
-        let daysLeft = store.daysUntilSignatureExpiry(now: now)
-        let warn = daysLeft <= 2
-        return HardwareCard(borderColor: warn ? IndustrialTheme.cautionAmber.opacity(0.6) : IndustrialTheme.hairline) {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeaderTag("CERT", title: "免費側載 7 天簽章健康度")
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("剩餘 \(daysLeft) 天有效期")
-                            .font(IndustrialTheme.display(17, weight: .bold))
-                            .foregroundStyle(warn ? IndustrialTheme.cautionAmber : IndustrialTheme.safeEmerald)
-                        Text("透過 SideStore 續簽後點右側按鈕重置倒數，第 6 天會主動提醒。")
-                            .font(.caption)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
-                    }
-                    Spacer()
-                    Button("我剛續簽") {
-                        HapticAlarmEngine.shared.playSuccessPulse()
-                        store.markResignedNow()
-                        NotificationService.shared.scheduleSideStoreResignReminder(from: store.state.lastSignedAt)
-                    }
-                    .font(IndustrialTheme.mono(12, weight: .bold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(IndustrialTheme.elevatedSurface)
-                    .foregroundStyle(IndustrialTheme.inkPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
             }
         }

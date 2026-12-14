@@ -34,21 +34,51 @@ public final class PhonebiaStore {
     // MARK: - Persistence
 
     public static func defaultStateURL() -> URL {
-        let fm = FileManager.default
-        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fm.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("Phonebia", isDirectory: true)
-        if !fm.fileExists(atPath: dir.path) {
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        AppGroupContainer.stateFileURL()
+    }
+
+    private static func readDataCoordinated(from url: URL) -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        var coordinatorError: NSError?
+        var loadedData: Data?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordinatorError) { coordinatedURL in
+            loadedData = try? Data(contentsOf: coordinatedURL)
         }
-        return dir.appendingPathComponent("state_v1.json")
+        if coordinatorError != nil && loadedData == nil {
+            return try? Data(contentsOf: url)
+        }
+        return loadedData
+    }
+
+    private static func writeDataCoordinated(_ data: Data, to url: URL) throws {
+        var coordinatorError: NSError?
+        var writeError: Error?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: url, options: [.forReplacing], error: &coordinatorError) { coordinatedURL in
+            do {
+                try data.write(to: coordinatedURL, options: [.atomic])
+            } catch {
+                writeError = error
+            }
+        }
+        if let writeError {
+            throw writeError
+        }
+        if let coordinatorError {
+            throw coordinatorError
+        }
     }
 
     private static func loadOrSeed(from url: URL) -> PhonebiaState {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: url),
-           let decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+        if let data = readDataCoordinated(from: url),
+           var decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+            if decoded.schemaVersion < 3 {
+                decoded.schemaVersion = 3
+                persist(state: decoded, to: url)
+            }
             return decoded
         }
         let seeded = PhonebiaState.seededDefault()
@@ -67,7 +97,7 @@ public final class PhonebiaStore {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(state)
-            try data.write(to: url, options: [.atomic])
+            try writeDataCoordinated(data, to: url)
             return nil
         } catch {
             return error
@@ -77,8 +107,11 @@ public final class PhonebiaStore {
     public func reloadFromDisk() {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+        if let data = Self.readDataCoordinated(from: fileURL),
+           var decoded = try? decoder.decode(PhonebiaState.self, from: data) {
+            if decoded.schemaVersion < 3 {
+                decoded.schemaVersion = 3
+            }
             self.state = decoded
             pruneExpiredSessions(saveIfChanged: false)
         }
@@ -388,6 +421,7 @@ public final class PhonebiaStore {
         durationMinutes: Int,
         cooldownWaitedSeconds: Int,
         isInstantShortPass: Bool = false,
+        fromActiveBreach: Bool = false,
         now: Date = Date()
     ) -> EmergencyPass {
         pruneExpiredSessions(now: now, saveIfChanged: false)
@@ -414,6 +448,7 @@ public final class PhonebiaStore {
             frictionMode: state.emergencyConfig.frictionMode,
             wasOverQuota: wasOverQuota,
             isInstantShortPass: isInstantShortPass,
+            fromActiveBreach: fromActiveBreach,
             timestamp: now
         )
         state.emergencyLogs.insert(log, at: 0)
@@ -583,6 +618,51 @@ public final class PhonebiaStore {
         save()
     }
 
+    // MARK: - Tracked App Sessions
+
+    public func startTrackedSession(
+        app: MonitoredApp,
+        intentPurpose: String,
+        grantedMinutes: Int? = nil,
+        isEmergencyPass: Bool = false,
+        at date: Date = Date()
+    ) {
+        if let existing = state.activeTrackedSession, existing.appID != app.id {
+            _ = settleActiveTrackedSession(at: date)
+        }
+        state.activeTrackedSession = TrackedAppSession(
+            appID: app.id,
+            appName: app.name,
+            openedAt: date,
+            intentPurpose: intentPurpose,
+            grantedMinutes: grantedMinutes,
+            isEmergencyPass: isEmergencyPass
+        )
+        save()
+    }
+
+    @discardableResult
+    public func settleActiveTrackedSession(at date: Date = Date(), maxSeconds: Int = 3600) -> AppUsageRecord? {
+        guard let session = state.activeTrackedSession else { return nil }
+        let clampedElapsed = min(maxSeconds, max(0, Int(date.timeIntervalSince(session.openedAt))))
+        let record = AppUsageRecord(
+            appID: session.appID,
+            appName: session.appName,
+            openedAt: session.openedAt,
+            closedAt: max(session.openedAt, date),
+            durationSeconds: clampedElapsed,
+            intentPurpose: session.intentPurpose,
+            isEmergencyPass: session.isEmergencyPass
+        )
+        state.usageRecords.insert(record, at: 0)
+        if state.usageRecords.count > 1000 {
+            state.usageRecords = Array(state.usageRecords.prefix(1000))
+        }
+        state.activeTrackedSession = nil
+        save()
+        return record
+    }
+
     // MARK: - Onboarding & SideStore 7-Day Signature Tracker
 
     public func completeOnboarding() {
@@ -595,15 +675,23 @@ public final class PhonebiaStore {
         save()
     }
 
-    public func daysUntilSignatureExpiry(now: Date = Date()) -> Int {
-        let expiry = state.lastSignedAt.addingTimeInterval(7 * 24 * 3600)
-        let seconds = expiry.timeIntervalSince(now)
-        return max(0, Int(ceil(seconds / (24 * 3600))))
+    public func signatureExpirationInfo(bundle: Bundle = .main) -> ProvisioningProfileInfo {
+        ProvisioningProfileReader.resolveSignatureExpiration(
+            fallbackLastSignedAt: state.lastSignedAt,
+            bundle: bundle
+        )
+    }
+
+    public func daysUntilSignatureExpiry(now: Date = Date(), bundle: Bundle = .main) -> Int {
+        let info = signatureExpirationInfo(bundle: bundle)
+        return ProvisioningProfileReader.daysRemaining(until: info.expirationDate, now: now)
     }
 
     public func clearAnalyticsHistory() {
         state.breachHistory.removeAll()
         state.emergencyLogs.removeAll()
+        state.usageRecords.removeAll()
+        state.activeTrackedSession = nil
         save()
     }
 }

@@ -106,7 +106,7 @@ public final class PassEnforcementService {
     }
 
     public func markAppClosed(appID: UUID, at date: Date = Date()) {
-        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: closedTimestampKey(for: appID))
+        AppGroupContainer.sharedUserDefaults().set(date.timeIntervalSince1970, forKey: closedTimestampKey(for: appID))
         disarm(forAppID: appID, deactivateAudio: true)
         NotificationService.shared.cancelEmergencyPassNotifications(for: appID)
     }
@@ -149,13 +149,13 @@ public final class PassEnforcementService {
     }
 
     private func lastClosedAt(for appID: UUID) -> Date? {
-        let raw = UserDefaults.standard.double(forKey: closedTimestampKey(for: appID))
+        let raw = AppGroupContainer.sharedUserDefaults().double(forKey: closedTimestampKey(for: appID))
         guard raw > 0 else { return nil }
         return Date(timeIntervalSince1970: raw)
     }
 
     private func clearClosedTimestamp(for appID: UUID) {
-        UserDefaults.standard.removeObject(forKey: closedTimestampKey(for: appID))
+        AppGroupContainer.sharedUserDefaults().removeObject(forKey: closedTimestampKey(for: appID))
     }
 
     private func startKeepAliveAudio() {

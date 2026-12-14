@@ -38,6 +38,7 @@ public final class AppRouter {
 
     public var selectedTab: RootTab = .monitor
     public var emergencyPreselectedAppID: UUID?
+    public var emergencyFromActiveBreach: Bool = false
     public var presentOnboardingWizard: Bool = false
     public var presentQuickLockSheet: Bool = false
 
@@ -48,6 +49,15 @@ public final class AppRouter {
         AlarmCoordinator.shared.dismissActiveBreach(outcome: .escalatedToEmergency)
         AlarmAudioEngine.shared.stop(restoreVolume: true)
         emergencyPreselectedAppID = appID
+        emergencyFromActiveBreach = false
+        selectedTab = .emergency
+    }
+
+    public func routeToEmergencyPassFromBreach(forAppID appID: UUID?) {
+        AlarmCoordinator.shared.dismissActiveBreach(outcome: .escalatedToEmergency)
+        AlarmAudioEngine.shared.stop(restoreVolume: true)
+        emergencyPreselectedAppID = appID
+        emergencyFromActiveBreach = true
         selectedTab = .emergency
     }
 

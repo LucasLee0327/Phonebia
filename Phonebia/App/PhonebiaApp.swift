@@ -37,6 +37,7 @@ public struct PhonebiaApp: App {
                         store.reloadFromDisk()
                         store.pruneExpiredSessions(now: Date(), saveIfChanged: true)
                         PassEnforcementService.shared.syncActivePasses()
+                        coordinator.handleSceneDidBecomeActive()
                     case .background:
                         coordinator.handleSceneDidEnterBackground()
                     default:
@@ -45,8 +46,9 @@ public struct PhonebiaApp: App {
                 }
                 .task {
                     _ = await NotificationService.shared.requestAuthorization()
+                    let signatureInfo = store.signatureExpirationInfo()
                     NotificationService.shared.scheduleSideStoreResignReminder(
-                        from: store.state.lastSignedAt
+                        expirationDate: signatureInfo.expirationDate
                     )
                 }
         }

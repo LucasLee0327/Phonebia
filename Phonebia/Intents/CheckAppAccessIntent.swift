@@ -36,28 +36,56 @@ public struct CheckAppAccessIntent: AppIntent {
             isCallActive = false
         }
 
+        let resolvedApp: MonitoredApp?
         let decision: AccessDecision
         if let name = appNameOverride, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             if let recordedApp = store.recordShortcutHeartbeat(appName: name, autoRegisterIfMissing: true, at: now) {
+                resolvedApp = recordedApp
                 decision = RuleEngine.evaluate(appID: recordedApp.id, in: store.state, at: now, isCallActive: isCallActive)
             } else {
+                resolvedApp = store.findApp(named: name)
                 decision = RuleEngine.evaluate(appName: name, in: store.state, at: now, isCallActive: isCallActive)
             }
         } else if let targetApp {
             store.setUniversalShortcutConfigured(true)
             store.markShortcutConfigured(id: targetApp.id, configured: true)
+            resolvedApp = store.findApp(id: targetApp.id)
             decision = RuleEngine.evaluate(appID: targetApp.id, in: store.state, at: now, isCallActive: isCallActive)
         } else if let first = store.state.monitoredApps.first {
+            resolvedApp = first
             decision = RuleEngine.evaluate(appID: first.id, in: store.state, at: now, isCallActive: isCallActive)
         } else {
+            resolvedApp = nil
             decision = .allowed(.notMonitored)
         }
 
-        if case .allowed(.emergencyPass(let pass)) = decision {
+        switch decision {
+        case .allowed(.emergencyPass(let pass)):
+            let app = resolvedApp ?? store.findApp(id: pass.appID) ?? MonitoredApp(id: pass.appID, name: pass.appName)
+            let grantedMinutes = max(1, Int(ceil(pass.expiresAt.timeIntervalSince(now) / 60.0)))
+            store.startTrackedSession(
+                app: app,
+                intentPurpose: pass.reason,
+                grantedMinutes: grantedMinutes,
+                isEmergencyPass: true,
+                at: now
+            )
             PassEnforcementService.shared.markAppOpened(appID: pass.appID, at: now)
             if store.state.emergencyConfig.strictPassExpiryAlarm {
                 PassEnforcementService.shared.armEnforcement(for: pass)
             }
+        case .allowed(.outsideRestrictedHours):
+            if let app = resolvedApp {
+                store.startTrackedSession(
+                    app: app,
+                    intentPurpose: "開放時段使用",
+                    grantedMinutes: nil,
+                    isEmergencyPass: false,
+                    at: now
+                )
+            }
+        default:
+            break
         }
 
         return .result(value: decision.isBlocked)

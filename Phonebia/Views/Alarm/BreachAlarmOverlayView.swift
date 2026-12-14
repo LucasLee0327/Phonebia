@@ -65,11 +65,12 @@ public struct BreachAlarmOverlayView: View {
 
                 if !session.isTestPreview {
                     Button {
-                        router.routeToSilentEmergencyPass(forAppID: session.app.id)
+                        router.routeToEmergencyPassFromBreach(forAppID: session.app.id)
                     } label: {
-                        Text("真的有不可延後急事？轉入無聲緊急通道 →")
+                        Text("確實有急事？轉入嚴格審核（強制 ≥30 秒等待並記帳）")
                             .font(IndustrialTheme.mono(11, weight: .semibold))
-                            .foregroundStyle(secondaryInk(for: settings.theme).opacity(0.88))
+                            .foregroundStyle(secondaryInk(for: settings.theme).opacity(0.82))
+                            .multilineTextAlignment(.center)
                             .underline()
                     }
                     .padding(.bottom, 6)
@@ -495,9 +496,9 @@ public struct CalmAftermathView: View {
                 Button {
                     let appID = summary.app.id
                     coordinator.clearAftermath()
-                    router.routeToSilentEmergencyPass(forAppID: appID)
+                    router.routeToEmergencyPassFromBreach(forAppID: appID)
                 } label: {
-                    Text("若確實有急事，改走無聲緊急通道")
+                    Text("若確實有急事，轉入嚴格審核通道（強制 ≥30 秒等待）")
                         .font(IndustrialTheme.mono(12, weight: .semibold))
                         .foregroundStyle(IndustrialTheme.inkSecondary)
                 }

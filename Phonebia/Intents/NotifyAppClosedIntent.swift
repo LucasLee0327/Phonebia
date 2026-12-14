@@ -20,31 +20,56 @@ public struct NotifyAppClosedIntent: AppIntent {
     public init() {}
 
     @MainActor
+    public static func handleAppClosed(
+        store: PhonebiaStore,
+        targetAppID: UUID?,
+        appNameOverride: String?,
+        at now: Date = Date()
+    ) -> UUID? {
+        // Priority 1: settle the active tracked session directly instead of trusting
+        // iOS "Get Current App" which reports the newly foregrounded app after close.
+        if let settled = store.settleActiveTrackedSession(at: now) {
+            return settled.appID
+        }
+
+        // Priority 2: fallback when no active tracked session exists
+        if let targetAppID, let found = store.findApp(id: targetAppID) {
+            return found.id
+        }
+        if let activePass = store.state.activePasses.first(where: { $0.isActive(at: now) }) {
+            return activePass.appID
+        }
+        if let name = appNameOverride,
+           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let found = store.findApp(named: name) {
+            return found.id
+        }
+        if let last = store.state.lastDetectedAppName,
+           let found = store.findApp(named: last) {
+            return found.id
+        }
+        return nil
+    }
+
+    @MainActor
     public func perform() async throws -> some IntentResult {
         let store = PhonebiaStore.shared
         store.reloadFromDisk()
 
-        let resolvedApp: MonitoredApp?
-        if let name = appNameOverride,
-           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            resolvedApp = store.findApp(named: name)
-        } else if let targetApp {
-            resolvedApp = store.findApp(id: targetApp.id)
-        } else if let last = store.state.lastDetectedAppName {
-            resolvedApp = store.findApp(named: last)
-        } else {
-            resolvedApp = nil
-        }
-
-        guard let app = resolvedApp else {
+        let now = Date()
+        guard let appID = Self.handleAppClosed(
+            store: store,
+            targetAppID: targetApp?.id,
+            appNameOverride: appNameOverride,
+            at: now
+        ) else {
             return .result()
         }
 
-        let now = Date()
-        PassEnforcementService.shared.markAppClosed(appID: app.id, at: now)
+        PassEnforcementService.shared.markAppClosed(appID: appID, at: now)
 
         if store.state.emergencyConfig.autoRevokePassOnAppClose {
-            let matchingPasses = store.state.activePasses.filter { $0.appID == app.id }
+            let matchingPasses = store.state.activePasses.filter { $0.appID == appID }
             for pass in matchingPasses {
                 store.revokeEmergencyPass(id: pass.id)
             }

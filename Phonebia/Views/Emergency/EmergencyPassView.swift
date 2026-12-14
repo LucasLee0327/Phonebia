@@ -112,7 +112,23 @@ public struct EmergencyPassView: View {
     }
 
     private var effectiveCooldown: Int {
-        RuleEngine.effectiveCooldownSeconds(for: selectedApp, in: store.state, at: now)
+        RuleEngine.effectiveCooldownSeconds(
+            for: selectedApp,
+            in: store.state,
+            at: now,
+            fromActiveBreach: isFromActiveBreach
+        )
+    }
+
+    private var isFromActiveBreach: Bool {
+        router.emergencyFromActiveBreach
+    }
+
+    private var hasValidReason: Bool {
+        if selectedReason == EmergencyConfig.presetReasons.last && isFromActiveBreach {
+            return customReason.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2
+        }
+        return true
     }
 
     private var durationOptions: [Int] {
@@ -186,7 +202,23 @@ public struct EmergencyPassView: View {
 
     private var requestConfigurationView: some View {
         VStack(spacing: 16) {
-            if store.state.emergencyConfig.instantPassEnabled && !store.state.monitoredApps.isEmpty {
+            if isFromActiveBreach {
+                HardwareCard(borderColor: IndustrialTheme.cautionAmber.opacity(0.7)) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.shield.fill")
+                            .font(.title3)
+                            .foregroundStyle(IndustrialTheme.cautionAmber)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("ACTIVE BREACH ESCALATION · 嚴格審核模式")
+                                .font(IndustrialTheme.mono(11, weight: .bold))
+                                .foregroundStyle(IndustrialTheme.cautionAmber)
+                            Text("由攔截畫面轉入：已停用極速秒開，須強制冷靜至少 30 秒、填寫具體理由並記錄於誠實帳本。")
+                                .font(.caption)
+                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                        }
+                    }
+                }
+            } else if store.state.emergencyConfig.instantPassEnabled && !store.state.monitoredApps.isEmpty {
                 instantShortPassCard
             }
 
@@ -336,7 +368,7 @@ public struct EmergencyPassView: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.silentCyan, foreground: .black))
-            .disabled(selectedApp == nil)
+            .disabled(selectedApp == nil || !hasValidReason)
         }
     }
 
@@ -364,6 +396,7 @@ public struct EmergencyPassView: View {
                 }
 
                 Button("取消申請，其實不需要看") {
+                    router.emergencyFromActiveBreach = false
                     stage = .configureRequest
                 }
                 .font(IndustrialTheme.mono(12, weight: .semibold))
@@ -461,6 +494,7 @@ public struct EmergencyPassView: View {
                 }
 
                 Button("取消並退回") {
+                    router.emergencyFromActiveBreach = false
                     stage = .configureRequest
                 }
                 .font(IndustrialTheme.mono(12, weight: .semibold))
@@ -596,12 +630,15 @@ public struct EmergencyPassView: View {
     private func issuePassNow() {
         guard let app = selectedApp else { return }
         HapticAlarmEngine.shared.playSuccessPulse()
+        let wasFromActiveBreach = isFromActiveBreach
         let pass = store.issueEmergencyPass(
             for: app,
             reason: resolvedReason,
             durationMinutes: selectedDurationMinutes,
-            cooldownWaitedSeconds: effectiveCooldown
+            cooldownWaitedSeconds: effectiveCooldown,
+            fromActiveBreach: wasFromActiveBreach
         )
+        router.emergencyFromActiveBreach = false
         NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass)
         if store.state.emergencyConfig.strictPassExpiryAlarm {
             PassEnforcementService.shared.armEnforcement(for: pass)
