@@ -115,14 +115,12 @@ final class Phase5IntegrationTests: XCTestCase {
     @MainActor
     func testDeepLinkActionStartsFilmingSessionAndSelectsStudioTab() {
         let store = PhonebiaStore.shared
-        let originalActive = store.state.activeFocusSession
-        let originalQL = store.state.quickLock
+        _ = store.stopFilmingSessionEarly()
+        store.clearQuickLock()
         defer {
-            store.state.activeFocusSession = originalActive
-            store.state.quickLock = originalQL
+            _ = store.stopFilmingSessionEarly()
+            store.clearQuickLock()
         }
-        store.state.activeFocusSession = nil
-        store.state.quickLock = nil
 
         let router = AppRouter.shared
         router.selectedTab = .archive
