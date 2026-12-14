@@ -46,54 +46,51 @@ public struct RootTabView: View {
         if let focus = store.state.activeFocusSession, focus.targetEndAt > now {
             HStack(spacing: 10) {
                 StatusLED(color: CinemaTheme.safelightRed, pulsing: true, size: 7)
-                Text("REC ● 24 FPS · \(focus.title)")
-                    .font(CinemaTheme.mono(11, weight: .bold))
+                Text("REC · \(focus.title)")
+                    .font(CinemaTheme.body(12, weight: .semibold))
                     .foregroundStyle(CinemaTheme.ivoryInk)
                     .lineLimit(1)
                 Spacer()
                 Text(formatRemaining(focus.remainingSeconds(at: now)))
-                    .font(CinemaTheme.mono(12, weight: .bold))
+                    .font(CinemaTheme.numeric(13, weight: .bold))
                     .foregroundStyle(CinemaTheme.kodakGold)
-                    .monospacedDigit()
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(CinemaTheme.celluloidSurface)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(CinemaTheme.kodakGold.opacity(0.35)).frame(height: 1)
+                EditorialRule(opacity: 0.25)
             }
         } else if let ql = store.state.quickLock, ql.endsAt > now {
             HStack(spacing: 10) {
-                StatusLED(color: .white, pulsing: true, size: 7)
+                StatusLED(color: CinemaTheme.kodakGold, pulsing: true, size: 7)
                 Text("QUICK LOCK · 專注鎖定中")
-                    .font(CinemaTheme.mono(11, weight: .bold))
-                    .foregroundStyle(.white)
+                    .font(CinemaTheme.body(12, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.cinemaObsidian)
                 Spacer()
                 Text(formatRemaining(ql.remainingSeconds(at: now)))
-                    .font(CinemaTheme.mono(12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
+                    .font(CinemaTheme.numeric(13, weight: .bold))
+                    .foregroundStyle(CinemaTheme.cinemaObsidian)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(CinemaTheme.orangeAccent)
+            .background(CinemaTheme.kodakGold)
         } else if let firstPass = store.state.activePasses.first(where: { $0.isActive(at: now) }) {
             HStack(spacing: 10) {
-                StatusLED(color: IndustrialTheme.silentCyan, pulsing: true, size: 7)
+                StatusLED(color: CinemaTheme.patinaGreen, pulsing: true, size: 7)
                 Text("無聲通行證 · \(firstPass.appName)")
-                    .font(CinemaTheme.mono(11, weight: .bold))
+                    .font(CinemaTheme.body(12, weight: .semibold))
                     .foregroundStyle(CinemaTheme.ivoryInk)
                 Spacer()
                 Text("剩餘 \(formatRemaining(firstPass.remainingSeconds(at: now)))")
-                    .font(CinemaTheme.mono(11, weight: .bold))
-                    .foregroundStyle(IndustrialTheme.silentCyan)
-                    .monospacedDigit()
+                    .font(CinemaTheme.numeric(12, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.patinaGreen)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(CinemaTheme.elevatedReel)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(IndustrialTheme.silentCyan.opacity(0.45)).frame(height: 1)
+                Rectangle().fill(CinemaTheme.patinaGreen.opacity(0.45)).frame(height: 0.5)
             }
         }
     }

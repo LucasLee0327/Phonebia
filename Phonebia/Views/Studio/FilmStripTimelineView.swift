@@ -21,43 +21,41 @@ public struct FilmStripTimelineView: View {
     }
 
     public var body: some View {
-        CelluloidCard {
-            VStack(alignment: .leading, spacing: 12) {
-                ReelSectionHeader(
-                    "35MM",
-                    title: "膠捲時間軸",
-                    trailing: scaleTrailingText
-                )
+        VStack(alignment: .leading, spacing: 14) {
+            EditorialSectionHeader(
+                "35MM FILM ROLL",
+                title: "膠捲時間軸",
+                trailing: scaleTrailingText
+            )
 
-                Picker("時間尺度", selection: $scale) {
-                    ForEach(TimelineScale.allCases) { item in
-                        Text(item.rawValue).tag(item)
-                    }
+            EditorialUnderlineTabs(
+                items: TimelineScale.allCases,
+                selection: $scale,
+                accentColor: CinemaTheme.kodakGold
+            )
+
+            VStack(spacing: 6) {
+                SprocketRailView()
+
+                switch scale {
+                case .today:
+                    todayContactSheetStrip
+                case .year:
+                    yearStripContent
+                case .life:
+                    lifeStripContent
                 }
-                .pickerStyle(.segmented)
 
-                VStack(spacing: 6) {
-                    SprocketRailView()
-
-                    switch scale {
-                    case .today:
-                        todayStripContent
-                    case .year:
-                        yearStripContent
-                    case .life:
-                        lifeStripContent
-                    }
-
-                    SprocketRailView()
-                }
-                .padding(8)
-                .background(CinemaTheme.cinemaObsidian)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(CinemaTheme.kodakGold.opacity(0.22), lineWidth: 1)
-                )
+                SprocketRailView()
             }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .background(CinemaTheme.celluloidSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(CinemaTheme.hairline, lineWidth: 0.6)
+            )
         }
         .onAppear {
             if let savedYear = store.state.cinemaProfile.userBirthYear {
@@ -83,7 +81,8 @@ public struct FilmStripTimelineView: View {
         }
     }
 
-    private var todayStripContent: some View {
+    // Continuous scrollable 35mm film contact sheet with edge rebate codes
+    private var todayContactSheetStrip: some View {
         let cal = Calendar.current
         let currentHour = cal.component(.hour, from: now)
         let focusBuckets = FilmStripCalculator.hourlyFocusMinutes(in: store.state, on: now, calendar: cal)
@@ -94,45 +93,76 @@ public struct FilmStripTimelineView: View {
         )
 
         return VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 12), spacing: 6) {
-                ForEach(0..<24, id: \.self) { hour in
-                    let isCurrent = hour == currentHour
-                    let isPast = hour < currentHour
-                    let hasFocus = focusBuckets[hour] > 0
-                    let hasScar = breachHours.contains(hour)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 6) {
+                        ForEach(0..<24, id: \.self) { hour in
+                            let isCurrent = hour == currentHour
+                            let isPast = hour < currentHour
+                            let focusMins = focusBuckets[hour]
+                            let hasFocus = focusMins > 0
+                            let hasScar = breachHours.contains(hour)
 
-                    VStack(spacing: 3) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(frameFill(hasFocus: hasFocus, isPast: isPast, isCurrent: isCurrent))
-                                .frame(height: 24)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(
-                                            isCurrent ? CinemaTheme.ivoryInk : CinemaTheme.kodakGold.opacity(0.18),
-                                            lineWidth: isCurrent ? 1.5 : 0.7
+                            VStack(spacing: 3) {
+                                Text(String(format: "%02dA", hour))
+                                    .font(CinemaTheme.eyebrow(8, weight: .semibold))
+                                    .foregroundStyle(isCurrent ? CinemaTheme.kodakGold : CinemaTheme.silverHalideSecondary.opacity(0.65))
+
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .fill(frameFill(hasFocus: hasFocus, isPast: isPast, isCurrent: isCurrent))
+                                        .frame(width: 44, height: 34)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                                .strokeBorder(
+                                                    isCurrent ? CinemaTheme.ivoryInk : CinemaTheme.hairline,
+                                                    lineWidth: isCurrent ? 1.4 : 0.6
+                                                )
                                         )
-                                )
 
-                            if hasScar {
-                                Circle()
-                                    .fill(CinemaTheme.safelightRed)
-                                    .frame(width: 6, height: 6)
+                                    if hasFocus {
+                                        Text("\(focusMins)m")
+                                            .font(CinemaTheme.numeric(10, weight: .bold))
+                                            .foregroundStyle(CinemaTheme.cinemaObsidian)
+                                    } else if isCurrent {
+                                        Circle()
+                                            .fill(CinemaTheme.ivoryInk)
+                                            .frame(width: 4, height: 4)
+                                    }
+
+                                    if hasScar {
+                                        Circle()
+                                            .fill(CinemaTheme.safelightRed)
+                                            .frame(width: 6, height: 6)
+                                            .offset(x: 14, y: -10)
+                                    }
+                                }
+
+                                Text(String(format: "%02d:00", hour))
+                                    .font(CinemaTheme.eyebrow(8, weight: .regular))
+                                    .foregroundStyle(isCurrent ? CinemaTheme.ivoryInk : CinemaTheme.silverHalideSecondary)
                             }
+                            .id(hour)
                         }
-
-                        Text(String(format: "%02d", hour))
-                            .font(CinemaTheme.mono(8))
-                            .foregroundStyle(isCurrent ? CinemaTheme.ivoryInk : CinemaTheme.silverHalideSecondary)
                     }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                }
+                .onAppear {
+                    proxy.scrollTo(max(0, currentHour - 2), anchor: .leading)
                 }
             }
 
-            HStack(spacing: 12) {
-                legendDot(color: CinemaTheme.kodakGold, label: "開拍專注")
-                legendDot(color: CinemaTheme.kodakGold.opacity(0.32), label: "已度過")
+            HStack(spacing: 14) {
+                legendDot(color: CinemaTheme.kodakGold, label: "曝光專注")
+                legendDot(color: Color(red: 0.25, green: 0.21, blue: 0.16), label: "已流逝")
                 legendDot(color: CinemaTheme.safelightRed, label: "破戒燒痕")
+                Spacer()
+                Text("PHONEBIA 400 · DX")
+                    .font(CinemaTheme.eyebrow(8, weight: .medium))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary.opacity(0.7))
             }
+            .padding(.horizontal, 4)
             .padding(.top, 2)
         }
     }
@@ -140,8 +170,8 @@ public struct FilmStripTimelineView: View {
     private func frameFill(hasFocus: Bool, isPast: Bool, isCurrent: Bool) -> Color {
         if hasFocus { return CinemaTheme.kodakGold }
         if isCurrent { return CinemaTheme.elevatedReel }
-        if isPast { return CinemaTheme.kodakGold.opacity(0.32) }
-        return CinemaTheme.celluloidSurface
+        if isPast { return Color(red: 0.21, green: 0.17, blue: 0.13) }
+        return CinemaTheme.cinemaObsidian
     }
 
     private var yearStripContent: some View {
@@ -151,24 +181,25 @@ public struct FilmStripTimelineView: View {
                 ForEach(1...52, id: \.self) { week in
                     let isCurrent = week == currentWeek
                     let isElapsed = week < currentWeek
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(
                             isElapsed
-                                ? CinemaTheme.kodakGold.opacity(0.85)
-                                : (isCurrent ? CinemaTheme.ivoryInk.opacity(0.25) : CinemaTheme.elevatedReel)
+                                ? CinemaTheme.kodakGold.opacity(0.80)
+                                : (isCurrent ? CinemaTheme.ivoryInk.opacity(0.28) : CinemaTheme.elevatedReel)
                         )
                         .frame(height: 14)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                .strokeBorder(isCurrent ? CinemaTheme.ivoryInk : Color.clear, lineWidth: 1.4)
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .strokeBorder(isCurrent ? CinemaTheme.ivoryInk : Color.clear, lineWidth: 1.2)
                         )
                 }
             }
 
             Text("今年第 \(currentWeek) 週 · 剩餘 \(max(0, 52 - currentWeek)) 週底片待拍攝")
-                .font(CinemaTheme.mono(10))
+                .font(CinemaTheme.body(11, weight: .regular))
                 .foregroundStyle(CinemaTheme.silverHalideSecondary)
         }
+        .padding(.horizontal, 4)
     }
 
     @ViewBuilder
@@ -207,21 +238,22 @@ public struct FilmStripTimelineView: View {
 
                 HStack {
                     Text("已曝光 \(lived) / \(FilmStripCalculator.totalLifeWeeks) 週 · 剩餘 \(remaining) 週")
-                        .font(CinemaTheme.mono(10, weight: .semibold))
+                        .font(CinemaTheme.numeric(11, weight: .semibold))
                         .foregroundStyle(CinemaTheme.kodakGold)
                     Spacer()
                     Button("修改出生年") {
                         selectedBirthYear = birthYear
                         editingBirthYear = true
                     }
-                    .font(CinemaTheme.mono(10, weight: .bold))
+                    .font(CinemaTheme.body(11, weight: .medium))
                     .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
             }
+            .padding(.horizontal, 4)
         } else {
             VStack(spacing: 10) {
                 Text("設定出生年份，沖洗專屬你的 4000 週人生膠捲")
-                    .font(CinemaTheme.serif(15, weight: .bold))
+                    .font(CinemaTheme.editorialSerif(15, weight: .bold))
                     .foregroundStyle(CinemaTheme.ivoryInk)
                     .multilineTextAlignment(.center)
 
@@ -238,7 +270,7 @@ public struct FilmStripTimelineView: View {
                         Button("取消") {
                             editingBirthYear = false
                         }
-                        .font(CinemaTheme.mono(12, weight: .semibold))
+                        .font(CinemaTheme.body(13, weight: .medium))
                         .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     }
 
@@ -253,6 +285,7 @@ public struct FilmStripTimelineView: View {
                     .buttonStyle(CinemaActionButtonStyle())
                 }
             }
+            .padding(.horizontal, 6)
             .padding(.vertical, 6)
         }
     }
@@ -263,7 +296,7 @@ public struct FilmStripTimelineView: View {
                 .fill(color)
                 .frame(width: 8, height: 8)
             Text(label)
-                .font(CinemaTheme.mono(9))
+                .font(CinemaTheme.body(10, weight: .regular))
                 .foregroundStyle(CinemaTheme.silverHalideSecondary)
         }
     }

@@ -3,6 +3,36 @@
 
 using namespace metal;
 
+static float hash21(float2 p) {
+    p = fract(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+static float valueNoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+
+    float a = hash21(i);
+    float b = hash21(i + float2(1.0, 0.0));
+    float c = hash21(i + float2(0.0, 1.0));
+    float d = hash21(i + float2(1.0, 1.0));
+
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+static float fbm(float2 p) {
+    float val = 0.0;
+    float amp = 0.52;
+    for (int i = 0; i < 3; ++i) {
+        val += amp * valueNoise(p);
+        p = p * 2.07 + float2(13.1, 7.7);
+        amp *= 0.48;
+    }
+    return val;
+}
+
 [[ stitchable ]] half4 filmBurn(
     float2 position,
     SwiftUI::Layer layer,
@@ -15,47 +45,75 @@ using namespace metal;
     }
 
     float2 uv = position / size;
-    float2 center = float2(0.5, 0.44);
     float aspect = size.x / size.y;
-    float2 delta = float2((uv.x - center.x) * aspect, uv.y - center.y);
-
-    // Slow organic celluloid bubble oscillation (<= 0.25 Hz, photosensitivity-safe)
-    float angle = atan2(delta.y, delta.x);
     float slowT = clamp(time, 0.0, 120.0);
-    float wobble = 0.045 * sin(angle * 5.0 + slowT * 0.9)
-                 + 0.030 * cos(angle * 9.0 - slowT * 1.15)
-                 + 0.020 * sin((uv.x + uv.y) * 18.0 + slowT * 0.7);
+    float settle = 1.0 - exp(-slowT * 0.42);
+    float progress = clamp(intensity * (0.38 + 0.62 * settle), 0.0, 1.0);
 
-    float dist = length(delta) + wobble;
-    float progress = clamp(intensity * (0.45 + 0.55 * (1.0 - exp(-slowT * 0.35))), 0.0, 1.0);
-    float burnRadius = mix(0.08, 0.31, progress);
+    // Subtle photosensitivity-safe projector gate flicker (<= 1.2 Hz, gentle amplitude)
+    float gatePulse = 0.94 + 0.06 * sin(slowT * 5.2);
 
-    // Subtle heat-blister distortion around the molten rim
-    float rimBand = exp(-pow((dist - burnRadius) / 0.065, 2.0));
-    float2 offset = float2(
-        sin(uv.y * 40.0 + slowT * 1.2),
-        cos(uv.x * 40.0 - slowT * 1.0)
-    ) * (rimBand * 6.5);
+    // Organic domain-warped fBm field
+    float2 q = float2(
+        fbm(uv * 3.8 + float2(0.0, slowT * 0.10)),
+        fbm(uv * 3.8 + float2(5.2, -slowT * 0.08))
+    );
+    float n = fbm(uv * 5.4 + q * 1.45 + float2(slowT * 0.05, 0.0));
 
-    float2 samplePos = clamp(position + offset, float2(0.0), size - float2(1.0));
+    // Asymmetric burn origin (upper-right celluloid quadrant + small secondary lower-left blister)
+    float2 p1 = float2((uv.x - 0.66) * aspect, uv.y - 0.52);
+    float2 p2 = float2((uv.x - 0.22) * aspect, uv.y - 0.78);
+    float d1 = length(p1) - (n - 0.5) * 0.28;
+    float d2 = length(p2) * 1.38 - (n - 0.45) * 0.18;
+    float field = min(d1, d2);
+
+    float burnRadius = mix(0.05, 0.27, progress);
+    float distFromRim = field - burnRadius;
+
+    // Gentle emulsion heat-warp around the melting boundary
+    float warpZone = exp(-pow(distFromRim / 0.065, 2.0));
+    float2 warpOffset = float2(q.x - 0.5, q.y - 0.5) * (warpZone * 9.0);
+    float2 samplePos = clamp(position + warpOffset, float2(0.0), size - float2(1.0));
     half4 base = layer.sample(samplePos);
 
-    // Charred hole core
-    float holeMask = 1.0 - smoothstep(burnRadius - 0.025, burnRadius + 0.012, dist);
-    // Glowing amber/crimson rim
-    float emberMask = smoothstep(burnRadius - 0.02, burnRadius + 0.01, dist)
-                    * (1.0 - smoothstep(burnRadius + 0.01, burnRadius + 0.09, dist));
+    // Multi-zone physical celluloid degradation
+    float blisterMask = 1.0 - smoothstep(0.015, 0.11, distFromRim);
+    float charMask = 1.0 - smoothstep(-0.01, 0.035, distFromRim);
+    float moltenRim = exp(-pow(distFromRim / 0.016, 2.0));
+    float gateWhiteCore = 1.0 - smoothstep(-0.12, -0.025, distFromRim);
 
-    half3 emberColor = mix(half3(0.86, 0.15, 0.15), half3(0.96, 0.62, 0.07), half(rimBand));
-    half3 charredColor = half3(0.04, 0.03, 0.03);
+    half3 amberScorch = half3(0.42, 0.14, 0.06);
+    half3 charBrown = half3(0.06, 0.035, 0.03);
+    half3 emberOrange = half3(0.92, 0.34, 0.10) * half(gatePulse);
+    half3 gateOverexposed = half3(0.96, 0.91, 0.80) * half(gatePulse);
 
-    half3 blended = mix(base.rgb, base.rgb * half3(0.95, 0.75, 0.60) + emberColor * 0.85h, half(emberMask * 0.92));
-    blended = mix(blended, charredColor, half(holeMask * 0.94));
+    half3 rgb = base.rgb;
+    rgb = mix(rgb, rgb * half3(0.82, 0.58, 0.45) + amberScorch * 0.35h, half(blisterMask * 0.75));
+    rgb = mix(rgb, charBrown, half(charMask * 0.88));
+    rgb += emberOrange * half(moltenRim * 0.78);
+    rgb = mix(rgb, gateOverexposed, half(gateWhiteCore * 0.72));
 
-    // Gentle edge vignette scorch
+    // Edge emulsion vignette
     float edgeDist = length((uv - 0.5) * float2(aspect, 1.0));
-    float vignette = smoothstep(0.45, 0.92, edgeDist) * 0.38 * progress;
-    blended = mix(blended, half3(0.18, 0.04, 0.02), half(vignette));
+    float vignette = smoothstep(0.42, 0.95, edgeDist) * 0.34 * progress;
+    rgb = mix(rgb, half3(0.14, 0.03, 0.02), half(vignette));
 
-    return half4(blended, base.a);
+    return half4(rgb, base.a);
+}
+
+[[ stitchable ]] half4 filmGrain(
+    float2 position,
+    half4 color,
+    float2 size,
+    float seed,
+    float strength
+) {
+    if (color.a <= 0.001) {
+        return color;
+    }
+    float n = hash21(floor(position * 0.75) + float2(seed * 17.3, seed * 31.7)) - 0.5;
+    float2 uv = size.x > 1.0 && size.y > 1.0 ? position / size : float2(0.5);
+    float vig = smoothstep(0.35, 0.95, length(uv - 0.5));
+    half3 grained = clamp(color.rgb + half(n * strength) - half3(vig * 0.045), half3(0.0), half3(1.0));
+    return half4(grained, color.a);
 }

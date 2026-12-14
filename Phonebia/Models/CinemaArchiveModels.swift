@@ -1,5 +1,68 @@
 import Foundation
 
+public enum PosterRarity: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
+    case standard = "standard"
+    case silverPrint = "silverPrint"
+    case festivalSelect = "festivalSelect"
+    case palmeOr = "palmeOr"
+
+    public var id: String { rawValue }
+
+    public var tierRank: Int {
+        switch self {
+        case .standard: return 1
+        case .silverPrint: return 2
+        case .festivalSelect: return 3
+        case .palmeOr: return 4
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .standard: return "35mm 典藏"
+        case .silverPrint: return "銀鹽手洗"
+        case .festivalSelect: return "影展競賽"
+        case .palmeOr: return "金棕櫚特映"
+        }
+    }
+
+    public var englishBadge: String {
+        switch self {
+        case .standard: return "ARCHIVE 35MM"
+        case .silverPrint: return "SILVER PRINT"
+        case .festivalSelect: return "OFFICIAL SELECTION"
+        case .palmeOr: return "PALME D'OR"
+        }
+    }
+
+    public var editionCode: String {
+        switch self {
+        case .standard: return "ED. I"
+        case .silverPrint: return "ED. II"
+        case .festivalSelect: return "ED. III"
+        case .palmeOr: return "ED. IV"
+        }
+    }
+
+    public var accentHex: String {
+        switch self {
+        case .standard: return "9B958C"
+        case .silverPrint: return "E2DCD0"
+        case .festivalSelect: return "D9A74A"
+        case .palmeOr: return "F3C86A"
+        }
+    }
+
+    public var criteriaDescription: String {
+        switch self {
+        case .standard: return "完成當日基礎片場記錄"
+        case .silverPrint: return "專注 ≥ 45 分鐘且清醒佔比 ≥ 85%"
+        case .festivalSelect: return "專注 ≥ 90 分鐘、清醒 ≥ 92% 且擊退誘惑"
+        case .palmeOr: return "專注 ≥ 150 分鐘、零未贖回 NG 且清醒 ≥ 95%（或 7 日連拍）"
+        }
+    }
+}
+
 public enum PosterGenreStyle: String, Codable, CaseIterable, Hashable, Sendable, Identifiable {
     case kodakWarmDoc = "kodakWarmDoc"
     case nordicMinimal = "nordicMinimal"
@@ -189,6 +252,8 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
     public var directorCredit: String
     public var layoutTemplate: PosterLayoutTemplate
     public var genreStyle: PosterGenreStyle
+    public var rarity: PosterRarity
+    public var artworkAssetName: String?
     public var focusMinutes: Int
     public var blockedCount: Int
     public var soberPercent: Int
@@ -204,6 +269,8 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
         directorCredit: String,
         layoutTemplate: PosterLayoutTemplate,
         genreStyle: PosterGenreStyle,
+        rarity: PosterRarity = .standard,
+        artworkAssetName: String? = nil,
         focusMinutes: Int,
         blockedCount: Int,
         soberPercent: Int,
@@ -218,6 +285,8 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
         self.directorCredit = directorCredit
         self.layoutTemplate = layoutTemplate
         self.genreStyle = genreStyle
+        self.rarity = rarity
+        self.artworkAssetName = artworkAssetName
         self.focusMinutes = focusMinutes
         self.blockedCount = blockedCount
         self.soberPercent = soberPercent
@@ -235,6 +304,8 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
         self.directorCredit = try container.decodeIfPresent(String.self, forKey: .directorCredit) ?? ""
         self.layoutTemplate = try container.decodeIfPresent(PosterLayoutTemplate.self, forKey: .layoutTemplate) ?? .centeredMinimalOculus
         self.genreStyle = try container.decodeIfPresent(PosterGenreStyle.self, forKey: .genreStyle) ?? .kodakWarmDoc
+        self.rarity = try container.decodeIfPresent(PosterRarity.self, forKey: .rarity) ?? .standard
+        self.artworkAssetName = try container.decodeIfPresent(String.self, forKey: .artworkAssetName)
         self.focusMinutes = try container.decodeIfPresent(Int.self, forKey: .focusMinutes) ?? 0
         self.blockedCount = try container.decodeIfPresent(Int.self, forKey: .blockedCount) ?? 0
         self.soberPercent = try container.decodeIfPresent(Int.self, forKey: .soberPercent) ?? 100

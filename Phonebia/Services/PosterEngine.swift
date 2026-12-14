@@ -1,5 +1,88 @@
 import Foundation
 
+public struct PosterArtworkEntry: Hashable, Sendable {
+    public let assetName: String
+    public let genres: [PosterGenreStyle]
+    public let minRarity: PosterRarity
+    public let moodTitle: String
+
+    public init(
+        assetName: String,
+        genres: [PosterGenreStyle],
+        minRarity: PosterRarity = .standard,
+        moodTitle: String
+    ) {
+        self.assetName = assetName
+        self.genres = genres
+        self.minRarity = minRarity
+        self.moodTitle = moodTitle
+    }
+}
+
+public enum PosterArtworkCatalog {
+    /// Extensible starter catalog of Nano Banana key visuals.
+    /// Drop additional 9:16 images into Assets.xcassets/PosterArt and register an entry here.
+    public static let allEntries: [PosterArtworkEntry] = [
+        PosterArtworkEntry(
+            assetName: "poster_art_kodak_study",
+            genres: [.kodakWarmDoc],
+            minRarity: .standard,
+            moodTitle: "暖金書頁與片盒"
+        ),
+        PosterArtworkEntry(
+            assetName: "poster_art_nordic_fog",
+            genres: [.nordicMinimal],
+            minRarity: .standard,
+            moodTitle: "霧海木橋與極簡靜默"
+        ),
+        PosterArtworkEntry(
+            assetName: "poster_art_midnight_window",
+            genres: [.midnightNeon],
+            minRarity: .silverPrint,
+            moodTitle: "凌晨兩點雨窗微光"
+        ),
+        PosterArtworkEntry(
+            assetName: "poster_art_palme_gold",
+            genres: [.imaxGold, .kodakWarmDoc],
+            minRarity: .festivalSelect,
+            moodTitle: "放映室金束特映"
+        ),
+        PosterArtworkEntry(
+            assetName: "poster_art_nouvelle_vague",
+            genres: [.frenchNewWave],
+            minRarity: .silverPrint,
+            moodTitle: "銀鹽濕石巷弄長影"
+        ),
+        PosterArtworkEntry(
+            assetName: "poster_art_space_opera",
+            genres: [.retroSpaceOpera],
+            minRarity: .festivalSelect,
+            moodTitle: "70mm 琥珀日蝕穹頂"
+        )
+    ]
+
+    public static var allAssetNames: [String] {
+        allEntries.map(\.assetName)
+    }
+
+    public static func selectAssetName(
+        for genre: PosterGenreStyle,
+        rarity: PosterRarity,
+        dayKey: String
+    ) -> String {
+        let genreMatched = allEntries.filter { $0.genres.contains(genre) }
+        let rarityMatched = genreMatched.filter { $0.minRarity.tierRank <= rarity.tierRank }
+        let pool = !rarityMatched.isEmpty ? rarityMatched : (!genreMatched.isEmpty ? genreMatched : allEntries)
+
+        var hash = 5381
+        for scalar in (dayKey + ":" + genre.rawValue + ":" + rarity.rawValue).unicodeScalars {
+            hash = ((hash << 5) &+ hash) &+ Int(scalar.value)
+        }
+        let idx = abs(hash) % max(1, pool.count)
+        return pool[idx].assetName
+    }
+}
+
 public enum PosterEngine {
     private static let stickers: [(title: String, symbol: String)] = [
         ("金馬場記板", "clapperboard.fill"),
@@ -157,6 +240,28 @@ public enum PosterEngine {
         )
     }
 
+    public static func evaluateRarity(
+        focusMinutes: Int,
+        blockedCount: Int,
+        soberPercent: Int,
+        streakDays: Int,
+        isSeizedNG: Bool
+    ) -> PosterRarity {
+        if isSeizedNG {
+            return .standard
+        }
+        if (focusMinutes >= 150 && soberPercent >= 95) || (streakDays >= 7 && focusMinutes >= 45 && soberPercent >= 95) {
+            return .palmeOr
+        }
+        if focusMinutes >= 90 && soberPercent >= 92 && blockedCount >= 1 {
+            return .festivalSelect
+        }
+        if focusMinutes >= 45 && soberPercent >= 85 {
+            return .silverPrint
+        }
+        return .standard
+    }
+
     public static func generateNightlyPoster(
         in state: PhonebiaState,
         preferredTemplate: PosterLayoutTemplate? = nil,
@@ -194,6 +299,15 @@ public enum PosterEngine {
         let focusMinutes = RuleEngine.todayFocusMinutes(in: state, at: date, calendar: calendar)
         let blocked = RuleEngine.todayBlockedCount(in: state, at: date, calendar: calendar)
         let soberPercent = Int(round(RuleEngine.todaySoberRatio(in: state, at: date, calendar: calendar) * 100))
+        let streakDays = RuleEngine.currentStreakDays(in: state, at: date, calendar: calendar)
+        let rarity = evaluateRarity(
+            focusMinutes: focusMinutes,
+            blockedCount: blocked,
+            soberPercent: soberPercent,
+            streakDays: streakDays,
+            isSeizedNG: state.isTonightPosterSeizedNG
+        )
+        let artworkAssetName = PosterArtworkCatalog.selectAssetName(for: chosenStyle, rarity: rarity, dayKey: key)
         let copy = generateTitleAndSubtitle(in: state, at: date, calendar: calendar)
         let credit = "導演：你｜擊退誘惑 \(blocked) 次｜有效鏡頭 \(focusMinutes) 分鐘"
 
@@ -205,6 +319,8 @@ public enum PosterEngine {
             directorCredit: credit,
             layoutTemplate: chosenTemplate,
             genreStyle: chosenStyle,
+            rarity: rarity,
+            artworkAssetName: artworkAssetName,
             focusMinutes: focusMinutes,
             blockedCount: blocked,
             soberPercent: soberPercent,

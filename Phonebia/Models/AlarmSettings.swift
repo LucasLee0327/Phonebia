@@ -272,6 +272,7 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
     public var headphoneAutoSilentHaptic: Bool
     public var quietHours: QuietHoursConfig
     public var l4OptInEnabled: Bool
+    public var showTabloidHeadlines: Bool
 
     public init(
         theme: WarningTheme = .clinicalAudit,
@@ -300,7 +301,8 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         detonationCountdownEnabled: Bool = true,
         headphoneAutoSilentHaptic: Bool = true,
         quietHours: QuietHoursConfig = QuietHoursConfig(),
-        l4OptInEnabled: Bool = false
+        l4OptInEnabled: Bool = false,
+        showTabloidHeadlines: Bool = true
     ) {
         self.theme = theme
         self.soundProfile = soundProfile
@@ -329,6 +331,7 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.headphoneAutoSilentHaptic = headphoneAutoSilentHaptic
         self.quietHours = quietHours
         self.l4OptInEnabled = l4OptInEnabled
+        self.showTabloidHeadlines = showTabloidHeadlines
     }
 
     public init(from decoder: Decoder) throws {
@@ -365,6 +368,7 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.headphoneAutoSilentHaptic = try container.decodeIfPresent(Bool.self, forKey: .headphoneAutoSilentHaptic) ?? defaults.headphoneAutoSilentHaptic
         self.quietHours = try container.decodeIfPresent(QuietHoursConfig.self, forKey: .quietHours) ?? defaults.quietHours
         self.l4OptInEnabled = try container.decodeIfPresent(Bool.self, forKey: .l4OptInEnabled) ?? defaults.l4OptInEnabled
+        self.showTabloidHeadlines = try container.decodeIfPresent(Bool.self, forKey: .showTabloidHeadlines) ?? defaults.showTabloidHeadlines
     }
 
     public func pickCustomMedia(from items: [CustomMediaItem], avoiding previousID: UUID? = nil) -> CustomMediaItem? {

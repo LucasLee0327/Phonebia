@@ -10,17 +10,17 @@ public enum RootTab: Int, CaseIterable, Hashable, Identifiable {
 
     public var title: String {
         switch self {
-        case .studio: return "今日片場"
-        case .defense: return "防線與工具"
-        case .archive: return "影展與洞察"
+        case .studio: return "片場"
+        case .defense: return "防線"
+        case .archive: return "影展"
         }
     }
 
     public var symbolName: String {
         switch self {
-        case .studio: return "film.stack.fill"
-        case .defense: return "shield.lefthalf.filled"
-        case .archive: return "photo.on.rectangle.angled"
+        case .studio: return "camera.aperture"
+        case .defense: return "shield"
+        case .archive: return "rectangle.stack"
         }
     }
 }

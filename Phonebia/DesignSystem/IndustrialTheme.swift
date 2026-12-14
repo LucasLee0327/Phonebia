@@ -2,49 +2,20 @@ import SwiftUI
 import UIKit
 
 public enum IndustrialTheme {
-    // MARK: - Adaptive Surfaces & Inks
-    public static let background = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.055, green: 0.059, blue: 0.067, alpha: 1.0) // #0E0F11 Matte Obsidian
-            : UIColor(red: 0.949, green: 0.945, blue: 0.925, alpha: 1.0) // #F2F1EC Warm Alabaster
-    })
+    // MARK: - Unified Darkroom Surfaces & Inks (Synced to CinemaTheme)
+    public static let background = CinemaTheme.cinemaObsidian
+    public static let surface = CinemaTheme.celluloidSurface
+    public static let elevatedSurface = CinemaTheme.elevatedReel
+    public static let hairline = CinemaTheme.hairline
+    public static let inkPrimary = CinemaTheme.ivoryInk
+    public static let inkSecondary = CinemaTheme.silverHalideSecondary
 
-    public static let surface = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.090, green: 0.098, blue: 0.114, alpha: 1.0) // #17191D
-            : UIColor(red: 1.000, green: 1.000, blue: 0.992, alpha: 1.0) // #FFFFFD
-    })
-
-    public static let elevatedSurface = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.125, green: 0.137, blue: 0.161, alpha: 1.0) // #202329
-            : UIColor(red: 0.914, green: 0.906, blue: 0.882, alpha: 1.0) // #E9E7E1
-    })
-
-    public static let hairline = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(white: 1.0, alpha: 0.10)
-            : UIColor(white: 0.0, alpha: 0.10)
-    })
-
-    public static let inkPrimary = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.949, green: 0.945, blue: 0.925, alpha: 1.0)
-            : UIColor(red: 0.075, green: 0.082, blue: 0.098, alpha: 1.0)
-    })
-
-    public static let inkSecondary = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.569, green: 0.600, blue: 0.659, alpha: 1.0)
-            : UIColor(red: 0.369, green: 0.388, blue: 0.431, alpha: 1.0)
-    })
-
-    // MARK: - Signal Accents
-    public static let signalOrange = Color(red: 1.0, green: 0.231, blue: 0.114)  // #FF3B1D
-    public static let alertCrimson = Color(red: 0.88, green: 0.09, blue: 0.14)
-    public static let safeEmerald = Color(red: 0.098, green: 0.722, blue: 0.478) // #19B87A
-    public static let cautionAmber = Color(red: 1.0, green: 0.690, blue: 0.125) // #FFB020
-    public static let silentCyan = Color(red: 0.12, green: 0.76, blue: 0.88)
+    // MARK: - Restrained Signal Accents
+    public static let signalOrange = CinemaTheme.kodakGold
+    public static let alertCrimson = CinemaTheme.safelightRed
+    public static let safeEmerald = CinemaTheme.patinaGreen
+    public static let cautionAmber = CinemaTheme.kodakGold
+    public static let silentCyan = CinemaTheme.patinaGreen
 
     public static func color(fromHex hex: String) -> Color {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
@@ -62,11 +33,11 @@ public enum IndustrialTheme {
 
     // MARK: - Typography
     public static func mono(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        CinemaTheme.numeric(size, weight: weight)
     }
 
-    public static func display(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+    public static func display(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+        CinemaTheme.body(size, weight: weight)
     }
 }
 
@@ -91,12 +62,12 @@ public struct HardwareCard<Content: View>: View {
         content()
             .padding(padding)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(IndustrialTheme.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(borderColor, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 0.6)
             )
     }
 }
@@ -113,27 +84,7 @@ public struct SectionHeaderTag: View {
     }
 
     public var body: some View {
-        HStack(spacing: 8) {
-            Text(code)
-                .font(IndustrialTheme.mono(10, weight: .bold))
-                .foregroundStyle(IndustrialTheme.signalOrange)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(IndustrialTheme.signalOrange.opacity(0.14))
-                )
-            Text(title)
-                .font(IndustrialTheme.mono(11, weight: .semibold))
-                .foregroundStyle(IndustrialTheme.inkSecondary)
-                .tracking(0.8)
-            Spacer()
-            if let trailing {
-                Text(trailing)
-                    .font(IndustrialTheme.mono(10, weight: .medium))
-                    .foregroundStyle(IndustrialTheme.inkSecondary)
-            }
-        }
+        EditorialSectionHeader(code, title: title, trailing: trailing)
     }
 }
 

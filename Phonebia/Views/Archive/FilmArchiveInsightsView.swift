@@ -12,20 +12,31 @@ public struct FilmArchiveInsightsView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    dailySurpriseProgressCard
+                VStack(alignment: .leading, spacing: 26) {
+                    featuredTonightHero
+                    EditorialRule()
                     posterGallerySection
+                    EditorialRule()
+                    dailyDailiesSection
+                    EditorialRule()
                     unlockedStylesSection
+                    EditorialRule()
                     honestSummaryKPIs
-                    hourlyHeatmapCard
-                    sevenDayChartCard
-                    recentFocusReelsCard
-                    honestyLedgerCard
-                    recentBreachesCard
+                    EditorialRule()
+                    hourlyHeatmapSection
+                    EditorialRule()
+                    sevenDayChartSection
+                    EditorialRule()
+                    recentFocusReelsSection
+                    EditorialRule()
+                    honestyLedgerSection
+                    EditorialRule()
+                    recentBreachesSection
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
             }
+            .cinemaScrollEdgeSafe()
             .background(CinemaTheme.cinemaObsidian.ignoresSafeArea())
             .navigationTitle("影展與洞察")
             .navigationBarTitleDisplayMode(.inline)
@@ -35,8 +46,9 @@ public struct FilmArchiveInsightsView: View {
                         HapticAlarmEngine.shared.playHardwareClick()
                         showSettingsSheet = true
                     } label: {
-                        Image(systemName: "gearshape.fill")
-                            .foregroundStyle(CinemaTheme.kodakGold)
+                        Image(systemName: "gearshape")
+                            .symbolRenderingMode(.monochrome)
+                            .foregroundStyle(CinemaTheme.ivoryInk.opacity(0.88))
                     }
                     .accessibilityLabel("設定")
                 }
@@ -54,172 +66,194 @@ public struct FilmArchiveInsightsView: View {
         }
     }
 
-    // MARK: - Daily Surprise Dual-Cadence Card
+    // MARK: - Works-First Hero (Tonight's Featured Poster First!)
 
-    private var dailySurpriseProgressCard: some View {
+    private var featuredTonightHero: some View {
+        let todayKey = PosterEngine.dayKey(for: now)
+        let previewPoster = store.state.cinemaArchive.posters.first { $0.dayKey == todayKey }
+            ?? store.state.cinemaArchive.posters.first
+            ?? PosterEngine.generateNightlyPoster(in: store.state, at: now)
+        let focusMinutes = RuleEngine.todayFocusMinutes(in: store.state, at: now)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            EditorialSectionHeader(
+                "TONIGHT FEATURE",
+                title: "今日映演海報",
+                trailing: "\(previewPoster.rarity.editionCode) · \(previewPoster.rarity.displayName)"
+            )
+
+            Button {
+                HapticAlarmEngine.shared.playHardwareClick()
+                let developed = store.developTonightPoster(at: now)
+                selectedPoster = developed
+            } label: {
+                PosterCanvasView(poster: previewPoster, mode: .detailPreview)
+                    .frame(maxWidth: 268)
+                    .shadow(color: Color.black.opacity(0.6), radius: 20, y: 10)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(previewPoster.title)
+                        .font(CinemaTheme.editorialSerif(18, weight: .bold))
+                        .foregroundStyle(CinemaTheme.ivoryInk)
+                    Text(
+                        store.state.isTonightPosterSeizedNG
+                        ? "因 L3 破戒蓋上 NG 封條，完成贖回後永久顯影。"
+                        : "今日累積 \(focusMinutes) 分鐘深度片場時間"
+                    )
+                    .font(CinemaTheme.body(12))
+                    .foregroundStyle(store.state.isTonightPosterSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.silverHalideSecondary)
+                }
+
+                Spacer()
+
+                Button {
+                    HapticAlarmEngine.shared.playSuccessPulse()
+                    let poster = store.developTonightPoster(at: now)
+                    selectedPoster = poster
+                } label: {
+                    Text("顯影 / 切換")
+                        .font(CinemaTheme.body(13, weight: .semibold))
+                        .foregroundStyle(CinemaTheme.cinemaObsidian)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(CinemaTheme.kodakGold)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+        }
+    }
+
+    // MARK: - Festival Poster Gallery
+
+    private var posterGallerySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EditorialSectionHeader(
+                "FESTIVAL ARCHIVE",
+                title: "影展海報收藏牆",
+                trailing: "共 \(store.state.cinemaArchive.posters.count) 張"
+            )
+
+            if store.state.cinemaArchive.posters.isEmpty {
+                Text("尚未沖洗任何電影海報。點擊上方「顯影 / 切換」開啟第一張典藏作品。")
+                    .font(CinemaTheme.body(13))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(store.state.cinemaArchive.posters) { poster in
+                            Button {
+                                HapticAlarmEngine.shared.playHardwareClick()
+                                selectedPoster = poster
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    PosterCanvasView(poster: poster, mode: .galleryThumbnail)
+                                        .frame(width: 136)
+                                    Text(poster.title)
+                                        .font(CinemaTheme.editorialSerif(13, weight: .bold))
+                                        .foregroundStyle(CinemaTheme.ivoryInk)
+                                        .lineLimit(1)
+                                        .frame(width: 136, alignment: .leading)
+                                    Text("\(poster.rarity.displayName) · \(poster.genreStyle.displayName)")
+                                        .font(CinemaTheme.body(11))
+                                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                                        .lineLimit(1)
+                                        .frame(width: 136, alignment: .leading)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Midday Dailies Card
+
+    private var dailyDailiesSection: some View {
         let todayKey = PosterEngine.dayKey(for: now)
         let todayDailies = store.state.cinemaArchive.dailiesCards.first { $0.dayKey == todayKey }
         let canClaim = PosterEngine.canClaimDailies(in: store.state, at: now)
-        let todayPoster = store.state.cinemaArchive.posters.first { $0.dayKey == todayKey }
-        let focusMinutes = RuleEngine.todayFocusMinutes(in: store.state, at: now)
 
-        return CelluloidCard(borderColor: CinemaTheme.kodakGold.opacity(0.45)) {
-            VStack(alignment: .leading, spacing: 14) {
-                ReelSectionHeader("DARKROOM", title: "每日暗房雙節奏沖洗", trailing: todayKey)
+        return VStack(alignment: .leading, spacing: 12) {
+            EditorialSectionHeader("DAILIES", title: "午間場記板毛片卡", trailing: todayKey)
 
-                // 1) Midday Dailies Card
-                if let todayDailies {
-                    DailiesCardView(card: todayDailies)
-                } else if canClaim {
-                    Button {
-                        HapticAlarmEngine.shared.playSuccessPulse()
-                        _ = store.claimTodayDailiesCard(at: now)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "clapperboard.fill")
-                            Text("領取今日「場記板毛片卡」")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(CinemaActionButtonStyle())
-                } else {
-                    HStack(spacing: 10) {
+            if let todayDailies {
+                DailiesCardView(card: todayDailies)
+            } else if canClaim {
+                Button {
+                    HapticAlarmEngine.shared.playSuccessPulse()
+                    _ = store.claimTodayDailiesCard(at: now)
+                } label: {
+                    HStack(spacing: 8) {
                         Image(systemName: "clapperboard")
-                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                        Text("中午場記板毛片卡：12:00 後且今日完成 1 場開拍或擊退 1 次誘惑即可領取。")
-                            .font(.caption)
-                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                        Text("領取今日「場記板毛片卡」")
                     }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(CinemaTheme.elevatedReel)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .frame(maxWidth: .infinity)
                 }
-
-                // 2) Nightly Poster Action
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Image(systemName: store.state.isTonightPosterSeizedNG ? "seal.fill" : "photo.artframe")
-                            .foregroundStyle(store.state.isTonightPosterSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
-                        Text(store.state.isTonightPosterSeizedNG
-                             ? "今晚海報已被蓋上「NG 待補拍」紅封條，須完成 L3 贖回才顯影。"
-                             : "今晚暗房沖洗海報（累積 \(focusMinutes) 分鐘鏡頭）")
-                            .font(.caption)
-                            .foregroundStyle(store.state.isTonightPosterSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.ivoryInk)
-                    }
-
-                    Button {
-                        HapticAlarmEngine.shared.playSuccessPulse()
-                        let poster = store.developTonightPoster(at: now)
-                        selectedPoster = poster
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "wand.and.stars")
-                            Text(todayPoster == nil ? "沖洗今晚 9:16 專屬電影海報" : "重新檢視／切換今晚海報版式")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(CinemaActionButtonStyle(
-                        fill: store.state.isTonightPosterSeizedNG ? CinemaTheme.elevatedReel : CinemaTheme.kodakGold,
-                        foreground: store.state.isTonightPosterSeizedNG ? CinemaTheme.ivoryInk : CinemaTheme.cinemaObsidian
-                    ))
-                }
+                .buttonStyle(CinemaActionButtonStyle())
+            } else {
+                Text("12:00 後且今日完成 1 場開拍或擊退 1 次誘惑，即可在暗房領取午間場記板毛片卡。")
+                    .font(CinemaTheme.body(13))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                    .lineSpacing(3)
             }
         }
     }
 
-    private var posterGallerySection: some View {
-        CelluloidCard {
-            VStack(alignment: .leading, spacing: 12) {
-                ReelSectionHeader(
-                    "FESTIVAL",
-                    title: "年度影展海報牆",
-                    trailing: "共 \(store.state.cinemaArchive.posters.count) 張"
-                )
-
-                if store.state.cinemaArchive.posters.isEmpty {
-                    Text("尚未沖洗任何電影海報。點擊上方「沖洗今晚 9:16 專屬電影海報」開啟第一張收藏。")
-                        .font(.caption)
-                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            ForEach(store.state.cinemaArchive.posters) { poster in
-                                Button {
-                                    HapticAlarmEngine.shared.playHardwareClick()
-                                    selectedPoster = poster
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        PosterCanvasView(poster: poster)
-                                            .frame(width: 132)
-                                        Text(poster.title)
-                                            .font(CinemaTheme.serif(12, weight: .bold))
-                                            .foregroundStyle(CinemaTheme.ivoryInk)
-                                            .lineLimit(1)
-                                            .frame(width: 132, alignment: .leading)
-                                        Text("\(poster.dayKey) · \(poster.genreStyle.displayName)")
-                                            .font(CinemaTheme.mono(9))
-                                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                                            .lineLimit(1)
-                                            .frame(width: 132, alignment: .leading)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // MARK: - Rarity & Genre Collection Cabinet
 
     private var unlockedStylesSection: some View {
         let unlocked = PosterEngine.evaluateUnlockedStyles(in: store.state, at: now)
-        return CelluloidCard {
-            VStack(alignment: .leading, spacing: 12) {
-                ReelSectionHeader(
-                    "GENRES",
-                    title: "暗房流派收藏櫃",
-                    trailing: "\(unlocked.count) / \(PosterGenreStyle.allCases.count)"
-                )
+        return VStack(alignment: .leading, spacing: 12) {
+            EditorialSectionHeader(
+                "GENRES",
+                title: "暗房流派典藏櫃",
+                trailing: "\(unlocked.count) / \(PosterGenreStyle.allCases.count)"
+            )
 
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(PosterGenreStyle.allCases) { style in
-                        let isUnlocked = unlocked.contains(style)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Circle()
-                                    .fill(CinemaTheme.color(fromHex: style.accentHex))
-                                    .frame(width: 10, height: 10)
-                                Text(style.displayName)
-                                    .font(CinemaTheme.rounded(12, weight: .bold))
-                                    .foregroundStyle(isUnlocked ? CinemaTheme.ivoryInk : CinemaTheme.silverHalideSecondary)
-                                    .lineLimit(1)
-                                Spacer()
-                                Image(systemName: isUnlocked ? "checkmark.seal.fill" : "lock.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(isUnlocked ? CinemaTheme.kodakGold : CinemaTheme.silverHalideSecondary)
-                            }
-                            Text(style.unlockRequirement)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(PosterGenreStyle.allCases) { style in
+                    let isUnlocked = unlocked.contains(style)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(CinemaTheme.color(fromHex: style.accentHex))
+                                .frame(width: 8, height: 8)
+                            Text(style.displayName)
+                                .font(CinemaTheme.body(13, weight: .semibold))
+                                .foregroundStyle(isUnlocked ? CinemaTheme.ivoryInk : CinemaTheme.silverHalideSecondary)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: isUnlocked ? "checkmark.circle.fill" : "lock")
                                 .font(.caption2)
-                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                                .lineLimit(2)
+                                .foregroundStyle(isUnlocked ? CinemaTheme.kodakGold : CinemaTheme.silverHalideSecondary)
                         }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
-                        .background(CinemaTheme.elevatedReel)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .strokeBorder(isUnlocked ? CinemaTheme.kodakGold.opacity(0.35) : Color.clear, lineWidth: 1)
-                        )
+                        Text(style.unlockRequirement)
+                            .font(CinemaTheme.body(11))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                            .lineLimit(2)
                     }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+                    .background(CinemaTheme.celluloidSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(isUnlocked ? CinemaTheme.kodakGold.opacity(0.32) : CinemaTheme.hairline, lineWidth: 0.6)
+                    )
                 }
             }
         }
     }
 
-    // MARK: - Honest Accounting KPIs
+    // MARK: - Honest Accounting KPIs (Borderless Grid)
 
     private var honestSummaryKPIs: some View {
         let soberPct = Int(round(RuleEngine.todaySoberRatio(in: store.state, at: now) * 100))
@@ -232,224 +266,211 @@ public struct FilmArchiveInsightsView: View {
         let totalBlocked = store.state.breachHistory.filter { $0.outcome.countsAsBlocked }.count
         let streak = RuleEngine.currentStreakDays(in: store.state, at: now)
 
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            kpiCard(title: "今日清醒時間佔比", value: "\(soberPct)%", accent: CinemaTheme.kodakGold)
-            kpiCard(title: "今日開拍專注", value: "\(todayFocusMin)m · \(todayFocusCount) 場", accent: CinemaTheme.ivoryInk)
-            kpiCard(title: "已追蹤受控使用", value: trackedDisplay, accent: IndustrialTheme.silentCyan)
-            kpiCard(title: "累計擊退 / 連續", value: "\(totalBlocked) 次 / \(streak) 天", accent: CinemaTheme.orangeAccent)
+        return VStack(alignment: .leading, spacing: 14) {
+            EditorialSectionHeader("HONEST LEDGER", title: "今日清醒指標")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                kpiColumn(title: "今日清醒時間佔比", value: "\(soberPct)%", accent: CinemaTheme.kodakGold)
+                kpiColumn(title: "今日開拍專注", value: "\(todayFocusMin)m · \(todayFocusCount) 場", accent: CinemaTheme.ivoryInk)
+                kpiColumn(title: "已追蹤受控使用", value: trackedDisplay, accent: CinemaTheme.patinaGreen)
+                kpiColumn(title: "累計擊退 / 連續", value: "\(totalBlocked) 次 / \(streak) 天", accent: CinemaTheme.ivoryInk)
+            }
         }
     }
 
-    private func kpiCard(title: String, value: String, accent: Color) -> some View {
-        CelluloidCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(CinemaTheme.mono(10, weight: .semibold))
-                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                Text(value)
-                    .font(CinemaTheme.mono(19, weight: .bold))
-                    .foregroundStyle(accent)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private func kpiColumn(title: String, value: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(CinemaTheme.body(11))
+                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            Text(value)
+                .font(CinemaTheme.numeric(20, weight: .semibold))
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Heatmaps & Charts
 
-    private var hourlyHeatmapCard: some View {
+    private var hourlyHeatmapSection: some View {
         let buckets = RuleEngine.hourlyBreachHistogram(in: store.state)
         let peak = max(1, buckets.max() ?? 1)
 
-        return CelluloidCard {
-            VStack(alignment: .leading, spacing: 12) {
-                ReelSectionHeader("HEATMAP", title: "24 小時片場破戒危險光帶")
+        return VStack(alignment: .leading, spacing: 12) {
+            EditorialSectionHeader("HEATMAP", title: "24 小時片場破戒危險光帶")
 
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 12), spacing: 6) {
-                    ForEach(0..<24, id: \.self) { hour in
-                        let count = buckets[hour]
-                        let intensity = Double(count) / Double(peak)
-                        VStack(spacing: 3) {
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(count == 0
-                                      ? CinemaTheme.elevatedReel
-                                      : CinemaTheme.safelightRed.opacity(0.28 + 0.72 * intensity))
-                                .frame(height: 22)
-                            Text(String(format: "%02d", hour))
-                                .font(CinemaTheme.mono(8))
-                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                        }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 12), spacing: 6) {
+                ForEach(0..<24, id: \.self) { hour in
+                    let count = buckets[hour]
+                    let intensity = Double(count) / Double(peak)
+                    VStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(count == 0
+                                  ? CinemaTheme.celluloidSurface
+                                  : CinemaTheme.safelightRed.opacity(0.30 + 0.70 * intensity))
+                            .frame(height: 22)
+                        Text(String(format: "%02d", hour))
+                            .font(CinemaTheme.eyebrow(8, weight: .regular))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     }
                 }
             }
         }
     }
 
-    private var sevenDayChartCard: some View {
+    private var sevenDayChartSection: some View {
         let stats = RuleEngine.dailyDefenseTrend(days: 7, in: store.state, at: now)
-        return CelluloidCard {
-            VStack(alignment: .leading, spacing: 12) {
-                ReelSectionHeader("TREND", title: "近 7 日防禦與破防趨勢")
+        return VStack(alignment: .leading, spacing: 12) {
+            EditorialSectionHeader("TREND", title: "近 7 日防禦與破防趨勢")
 
-                Chart {
-                    ForEach(stats) { item in
-                        BarMark(
-                            x: .value("日期", item.label),
-                            y: .value("擊退", item.blockedCount)
-                        )
-                        .foregroundStyle(CinemaTheme.kodakGold)
-                        .cornerRadius(4)
+            Chart {
+                ForEach(stats) { item in
+                    BarMark(
+                        x: .value("日期", item.label),
+                        y: .value("擊退", item.blockedCount)
+                    )
+                    .foregroundStyle(CinemaTheme.kodakGold)
+                    .cornerRadius(3)
 
-                        BarMark(
-                            x: .value("日期", item.label),
-                            y: .value("緊急通行", item.emergencyCount)
-                        )
-                        .foregroundStyle(CinemaTheme.tealAccent)
-                        .cornerRadius(4)
-                    }
+                    BarMark(
+                        x: .value("日期", item.label),
+                        y: .value("緊急通行", item.emergencyCount)
+                    )
+                    .foregroundStyle(CinemaTheme.patinaGreen)
+                    .cornerRadius(3)
                 }
-                .frame(height: 170)
+            }
+            .frame(height: 165)
 
-                HStack(spacing: 16) {
-                    Label("成功擊退衝動", systemImage: "square.fill")
-                        .font(.caption2)
-                        .foregroundStyle(CinemaTheme.kodakGold)
-                    Label("無聲緊急通行", systemImage: "square.fill")
-                        .font(.caption2)
-                        .foregroundStyle(CinemaTheme.tealAccent)
-                }
+            HStack(spacing: 16) {
+                Label("成功擊退衝動", systemImage: "square.fill")
+                    .font(CinemaTheme.body(11))
+                    .foregroundStyle(CinemaTheme.kodakGold)
+                Label("無聲緊急通行", systemImage: "square.fill")
+                    .font(CinemaTheme.body(11))
+                    .foregroundStyle(CinemaTheme.patinaGreen)
             }
         }
     }
 
     // MARK: - Logs
 
-    private var recentFocusReelsCard: some View {
-        CelluloidCard {
-            VStack(alignment: .leading, spacing: 10) {
-                ReelSectionHeader("REELS", title: "近期殺青專注鏡頭")
+    private var recentFocusReelsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            EditorialSectionHeader("REELS", title: "近期殺青專注鏡頭")
 
-                if store.state.completedFocusReels.isEmpty {
-                    Text("尚未完成任何開拍場次。前往「今日片場」按下 ACTION 拍攝第一段鏡頭吧。")
-                        .font(.subheadline)
-                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                } else {
-                    ForEach(store.state.completedFocusReels.prefix(12)) { reel in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(reel.title)
-                                    .font(CinemaTheme.serif(15, weight: .bold))
-                                    .foregroundStyle(CinemaTheme.ivoryInk)
-                                Text("\(reel.durationMinutes) 分鐘 · \(reel.completedNormally ? "完整殺青" : "提前喊卡")")
-                                    .font(CinemaTheme.mono(10))
-                                    .foregroundStyle(reel.completedNormally ? CinemaTheme.kodakGold : CinemaTheme.silverHalideSecondary)
-                            }
-                            Spacer()
-                            Text(reel.startedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(CinemaTheme.mono(10))
-                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            if store.state.completedFocusReels.isEmpty {
+                Text("尚未完成任何開拍場次。前往「片場」按下快門拍攝第一段鏡頭吧。")
+                    .font(CinemaTheme.body(13))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            } else {
+                ForEach(store.state.completedFocusReels.prefix(12)) { reel in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(reel.title)
+                                .font(CinemaTheme.editorialSerif(15, weight: .bold))
+                                .foregroundStyle(CinemaTheme.ivoryInk)
+                            Text("\(reel.durationMinutes) 分鐘 · \(reel.completedNormally ? "完整殺青" : "提前喊卡")")
+                                .font(CinemaTheme.body(11))
+                                .foregroundStyle(reel.completedNormally ? CinemaTheme.kodakGold : CinemaTheme.silverHalideSecondary)
                         }
-                        .padding(10)
-                        .background(CinemaTheme.elevatedReel)
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        Spacer()
+                        Text(reel.startedAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(CinemaTheme.numeric(11))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     }
+                    .padding(.vertical, 6)
+                    EditorialRule()
                 }
             }
         }
     }
 
-    private var honestyLedgerCard: some View {
-        CelluloidCard {
-            VStack(alignment: .leading, spacing: 12) {
-                ReelSectionHeader("LEDGER", title: "緊急通行誠實帳本", trailing: "自我審計紀錄")
+    private var honestyLedgerSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            EditorialSectionHeader("LEDGER", title: "緊急通行誠實帳本", trailing: "自我審計紀錄")
 
-                if store.state.emergencyLogs.isEmpty {
-                    Text("目前尚無緊急通行紀錄，紀律表現極佳。")
-                        .font(.subheadline)
-                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                } else {
-                    ForEach(store.state.emergencyLogs.prefix(20)) { log in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(log.appName)
-                                    .font(CinemaTheme.rounded(14, weight: .bold))
-                                    .foregroundStyle(CinemaTheme.ivoryInk)
-                                if log.fromActiveBreach {
-                                    Text("攔截轉入")
-                                        .font(CinemaTheme.mono(9, weight: .bold))
-                                        .foregroundStyle(CinemaTheme.safelightRed)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(CinemaTheme.safelightRed.opacity(0.18))
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                }
-                                if log.isInstantShortPass {
-                                    Text("極速")
-                                        .font(CinemaTheme.mono(9, weight: .bold))
-                                        .foregroundStyle(IndustrialTheme.silentCyan)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(IndustrialTheme.silentCyan.opacity(0.18))
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                }
-                                if log.wasOverQuota {
-                                    Text("超額")
-                                        .font(CinemaTheme.mono(9, weight: .bold))
-                                        .foregroundStyle(CinemaTheme.hazardAmber)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(CinemaTheme.hazardAmber.opacity(0.18))
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                }
-                                Spacer()
-                                Text(log.timestamp.formatted(date: .abbreviated, time: .shortened))
-                                    .font(CinemaTheme.mono(10))
-                                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            if store.state.emergencyLogs.isEmpty {
+                Text("目前尚無緊急通行紀錄，紀律表現極佳。")
+                    .font(CinemaTheme.body(13))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            } else {
+                ForEach(store.state.emergencyLogs.prefix(20)) { log in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(log.appName)
+                                .font(CinemaTheme.body(14, weight: .semibold))
+                                .foregroundStyle(CinemaTheme.ivoryInk)
+                            if log.fromActiveBreach {
+                                Text("攔截轉入")
+                                    .font(CinemaTheme.body(10, weight: .semibold))
+                                    .foregroundStyle(CinemaTheme.safelightRed)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(CinemaTheme.safelightRed.opacity(0.16))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
                             }
-                            Text("理由：\(log.reason)（放行 \(log.durationMinutes) 分鐘 / 等待 \(log.cooldownWaitedSeconds) 秒）")
-                                .font(.caption)
+                            if log.isInstantShortPass {
+                                Text("極速")
+                                    .font(CinemaTheme.body(10, weight: .semibold))
+                                    .foregroundStyle(CinemaTheme.patinaGreen)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(CinemaTheme.patinaGreen.opacity(0.16))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                            }
+                            if log.wasOverQuota {
+                                Text("超額")
+                                    .font(CinemaTheme.body(10, weight: .semibold))
+                                    .foregroundStyle(CinemaTheme.kodakGold)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(CinemaTheme.kodakGold.opacity(0.16))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                            }
+                            Spacer()
+                            Text(log.timestamp.formatted(date: .abbreviated, time: .shortened))
+                                .font(CinemaTheme.numeric(11))
                                 .foregroundStyle(CinemaTheme.silverHalideSecondary)
                         }
-                        .padding(10)
-                        .background(CinemaTheme.elevatedReel)
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        Text("理由：\(log.reason)（放行 \(log.durationMinutes) 分鐘 / 等待 \(log.cooldownWaitedSeconds) 秒）")
+                            .font(CinemaTheme.body(12))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     }
+                    .padding(.vertical, 6)
+                    EditorialRule()
                 }
             }
         }
     }
 
-    private var recentBreachesCard: some View {
-        CelluloidCard {
-            VStack(alignment: .leading, spacing: 10) {
-                ReelSectionHeader("LOG", title: "近期警報攔截紀錄")
+    private var recentBreachesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            EditorialSectionHeader("LOG", title: "近期警報攔截紀錄")
 
-                if store.state.breachHistory.isEmpty {
-                    Text("尚未觸發任何警報攔截。")
-                        .font(.subheadline)
-                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                } else {
-                    ForEach(store.state.breachHistory.prefix(15)) { event in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(event.appName) · \(event.outcome.displayName)")
-                                    .font(CinemaTheme.rounded(14, weight: .bold))
-                                    .foregroundStyle(CinemaTheme.ivoryInk)
-                                Text("\(event.ruleTitle) · 曝光 \(event.exposureSeconds)s")
-                                    .font(CinemaTheme.mono(10))
-                                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                            }
-                            Spacer()
-                            Text(event.triggeredAt.formatted(date: .omitted, time: .shortened))
-                                .font(CinemaTheme.mono(11))
+            if store.state.breachHistory.isEmpty {
+                Text("尚未觸發任何警報攔截。")
+                    .font(CinemaTheme.body(13))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+            } else {
+                ForEach(store.state.breachHistory.prefix(15)) { event in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(event.appName) · \(event.outcome.displayName)")
+                                .font(CinemaTheme.body(14, weight: .semibold))
+                                .foregroundStyle(CinemaTheme.ivoryInk)
+                            Text("\(event.ruleTitle) · 曝光 \(event.exposureSeconds)s")
+                                .font(CinemaTheme.body(11))
                                 .foregroundStyle(CinemaTheme.silverHalideSecondary)
                         }
-                        .padding(9)
-                        .background(CinemaTheme.elevatedReel)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        Spacer()
+                        Text(event.triggeredAt.formatted(date: .omitted, time: .shortened))
+                            .font(CinemaTheme.numeric(11))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     }
+                    .padding(.vertical, 6)
+                    EditorialRule()
                 }
             }
         }
@@ -476,8 +497,8 @@ public struct CinemaSettingsSheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("剩餘 \(daysLeft) 天（\(info.expirationDate.formatted(date: .abbreviated, time: .shortened))）")
-                                .font(CinemaTheme.rounded(15, weight: .bold))
-                                .foregroundStyle(daysLeft <= 2 ? CinemaTheme.hazardAmber : CinemaTheme.kodakGold)
+                                .font(CinemaTheme.body(15, weight: .semibold))
+                                .foregroundStyle(daysLeft <= 2 ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
                             Text(info.isFromEmbeddedProfile ? "已自動解析內嵌簽章描述檔" : "模擬器或無描述檔（採 7 天預設估算）")
                                 .font(.caption)
                                 .foregroundStyle(CinemaTheme.silverHalideSecondary)
@@ -513,7 +534,7 @@ public struct CinemaSettingsSheet: View {
                         dismiss()
                         router.presentOnboardingWizard = true
                     } label: {
-                        Label("iOS 捷徑自動化設定與狀態檢查", systemImage: "bolt.shield.fill")
+                        Label("iOS 捷徑自動化設定與狀態檢查", systemImage: "bolt.shield")
                     }
 
                     Button {
@@ -524,6 +545,16 @@ public struct CinemaSettingsSheet: View {
                             systemImage: store.state.settingsLockEnabled ? "lock.fill" : "lock.open"
                         )
                     }
+
+                    Toggle("L2+ 顯示片場娛樂頭條速報", isOn: Binding(
+                        get: { store.state.alarmSettings.showTabloidHeadlines },
+                        set: { val in
+                            var s = store.state.alarmSettings
+                            s.showTabloidHeadlines = val
+                            store.updateAlarmSettings(s)
+                        }
+                    ))
+                    .tint(CinemaTheme.kodakGold)
                 }
 
                 Section("資料管理") {

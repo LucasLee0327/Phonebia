@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 @testable import Phonebia
 
@@ -147,5 +148,77 @@ final class Phase4PosterEngineTests: XCTestCase {
         XCTAssertEqual(store.state.cinemaArchive.posters.count, 1)
         XCTAssertEqual(store.state.cinemaArchive.posters.first?.isSeizedNG, false)
         XCTAssertNotNil(store.state.cinemaArchive.posters.first?.redeemedAt)
+    }
+
+    func testBundledNotoSerifTCFontsLoadCleanlyInTestHost() {
+        XCTAssertNotNil(
+            UIFont(name: CinemaTheme.editorialSerifFontNameMedium, size: 24),
+            "Expected NotoSerifTC-Medium.ttf to be registered in Info.plist UIAppFonts and bundled."
+        )
+        XCTAssertNotNil(
+            UIFont(name: CinemaTheme.editorialSerifFontNameBold, size: 24),
+            "Expected NotoSerifTC-Bold.ttf to be registered in Info.plist UIAppFonts and bundled."
+        )
+    }
+
+    func testBundledNanoBananaPosterArtworksLoadCleanly() {
+        XCTAssertGreaterThanOrEqual(PosterArtworkCatalog.allAssetNames.count, 6)
+        for assetName in PosterArtworkCatalog.allAssetNames {
+            XCTAssertNotNil(
+                UIImage(named: assetName),
+                "Expected bundled Nano Banana artwork '\(assetName)' in Assets.xcassets/PosterArt."
+            )
+        }
+    }
+
+    func testPosterRarityEvaluationAndCatalogSelectionAndLegacyDecode() throws {
+        XCTAssertEqual(
+            PosterEngine.evaluateRarity(focusMinutes: 15, blockedCount: 0, soberPercent: 75, streakDays: 1, isSeizedNG: false),
+            .standard
+        )
+        XCTAssertEqual(
+            PosterEngine.evaluateRarity(focusMinutes: 50, blockedCount: 0, soberPercent: 88, streakDays: 1, isSeizedNG: false),
+            .silverPrint
+        )
+        XCTAssertEqual(
+            PosterEngine.evaluateRarity(focusMinutes: 95, blockedCount: 2, soberPercent: 94, streakDays: 2, isSeizedNG: false),
+            .festivalSelect
+        )
+        XCTAssertEqual(
+            PosterEngine.evaluateRarity(focusMinutes: 160, blockedCount: 1, soberPercent: 97, streakDays: 1, isSeizedNG: false),
+            .palmeOr
+        )
+        XCTAssertEqual(
+            PosterEngine.evaluateRarity(focusMinutes: 160, blockedCount: 3, soberPercent: 99, streakDays: 10, isSeizedNG: true),
+            .standard
+        )
+
+        for style in PosterGenreStyle.allCases {
+            for rarity in PosterRarity.allCases {
+                let first = PosterArtworkCatalog.selectAssetName(for: style, rarity: rarity, dayKey: "2026-12-14")
+                let second = PosterArtworkCatalog.selectAssetName(for: style, rarity: rarity, dayKey: "2026-12-14")
+                XCTAssertEqual(first, second)
+                XCTAssertTrue(PosterArtworkCatalog.allAssetNames.contains(first))
+            }
+        }
+
+        // Legacy JSON missing `rarity` and `artworkAssetName` still decodes cleanly
+        let legacyJSON = """
+        {
+          "dayKey": "2026-12-10",
+          "title": "《舊版海報》",
+          "subtitle": "測試",
+          "directorCredit": "導演：你",
+          "layoutTemplate": 1,
+          "genreStyle": "kodakWarmDoc",
+          "focusMinutes": 30,
+          "blockedCount": 1,
+          "soberPercent": 92,
+          "isSeizedNG": false
+        }
+        """
+        let decoded = try JSONDecoder().decode(CinemaPoster.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.rarity, .standard)
+        XCTAssertNil(decoded.artworkAssetName)
     }
 }
