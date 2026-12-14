@@ -76,9 +76,11 @@ public final class AlarmCoordinator {
     public var aftermathSummary: BreachAftermath?
     public private(set) var graceRemainingSeconds: Double = 0.0
     public private(set) var isAlarmSounding: Bool = false
+    public private(set) var isAudioMutedForTask: Bool = false
     public private(set) var backgroundedBreachAt: Date?
 
     private var graceTimer: Timer?
+    private var audioBurstTimer: Timer?
     private var lastPickedHeadline: String?
     private var lastPickedMediaID: UUID?
 
@@ -130,6 +132,7 @@ public final class AlarmCoordinator {
             isHeadphoneConnected: AudioRouteDetector.isHeadphoneOrBluetoothConnected(),
             headphoneAutoSilentHaptic: settings.headphoneAutoSilentHaptic,
             quietHours: settings.quietHours,
+            meetingSilentUntil: store.state.meetingSilentUntil,
             at: now
         )
         let graceSeconds: Double = effectiveLevel >= 2
@@ -187,6 +190,7 @@ public final class AlarmCoordinator {
             isHeadphoneConnected: AudioRouteDetector.isHeadphoneOrBluetoothConnected(),
             headphoneAutoSilentHaptic: settings.headphoneAutoSilentHaptic,
             quietHours: settings.quietHours,
+            meetingSilentUntil: store.state.meetingSilentUntil,
             at: now
         )
         let takeNum = RuleEngine.todayBreachCount(in: store.state, at: now) + 1
@@ -257,6 +261,7 @@ public final class AlarmCoordinator {
             isHeadphoneConnected: AudioRouteDetector.isHeadphoneOrBluetoothConnected(),
             headphoneAutoSilentHaptic: settings.headphoneAutoSilentHaptic,
             quietHours: settings.quietHours,
+            meetingSilentUntil: store.state.meetingSilentUntil,
             at: now
         )
         let graceSeconds: Double = clampedLevel >= 2
@@ -293,9 +298,16 @@ public final class AlarmCoordinator {
         dismissActiveBreach(outcome: outcome)
     }
 
+    public func silenceAlarmForActiveTask() {
+        guard activeBreach != nil else { return }
+        stopHardwareOutputsOnly()
+        isAudioMutedForTask = true
+    }
+
     public func dismissActiveBreach(outcome: BreachOutcome = .dismissed) {
         guard let session = activeBreach else { return }
         stopHardwareOutputsOnly()
+        isAudioMutedForTask = false
         activeBreach = nil
         backgroundedBreachAt = nil
         NotificationService.shared.cancelPassExpiryAlarmActiveNotifications()
@@ -351,13 +363,8 @@ public final class AlarmCoordinator {
         case .trackBackgroundLeave:
             guard let session = activeBreach else { return }
             backgroundedBreachAt = now
-            graceTimer?.invalidate()
-            graceTimer = nil
-            graceRemainingSeconds = 0
+            stopHardwareOutputsOnly()
             NotificationService.shared.scheduleBackgroundEscapeReminder(appName: session.app.name)
-            if session.escalationLevel >= 3 {
-                stopHardwareOutputsOnly()
-            }
         }
     }
 
@@ -374,6 +381,9 @@ public final class AlarmCoordinator {
     private func beginSession(_ session: ActiveBreachSession, settings: AlarmSettings, interruptOtherAudio: Bool = false) {
         graceTimer?.invalidate()
         graceTimer = nil
+        audioBurstTimer?.invalidate()
+        audioBurstTimer = nil
+        isAudioMutedForTask = false
         backgroundedBreachAt = nil
         aftermathSummary = nil
         activeBreach = session
@@ -447,14 +457,28 @@ public final class AlarmCoordinator {
     }
 
     private func startAudioNow(settings: AlarmSettings, appName: String, interruptOtherAudio: Bool = false) {
-        guard activeBreach != nil else { return }
+        guard let session = activeBreach else { return }
         isAlarmSounding = true
         AlarmAudioEngine.shared.startAlarm(settings: settings, appName: appName, interruptOtherAudio: interruptOtherAudio)
+
+        audioBurstTimer?.invalidate()
+        audioBurstTimer = nil
+        if settings.maxAlarmBurstSeconds >= 1.0 {
+            let sessionID = session.id
+            audioBurstTimer = Timer.scheduledTimer(withTimeInterval: settings.maxAlarmBurstSeconds, repeats: false) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeBreach?.id == sessionID else { return }
+                    self.silenceAlarmForActiveTask()
+                }
+            }
+        }
     }
 
     private func stopHardwareOutputsOnly(deactivateAudioSession: Bool = true) {
         graceTimer?.invalidate()
         graceTimer = nil
+        audioBurstTimer?.invalidate()
+        audioBurstTimer = nil
         graceRemainingSeconds = 0
         isAlarmSounding = false
         AlarmAudioEngine.shared.stop(restoreVolume: true, deactivateSession: deactivateAudioSession)

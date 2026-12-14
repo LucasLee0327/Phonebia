@@ -3,6 +3,7 @@ import UIKit
 
 public struct FlashcardChallengeView: View {
     public let requiredCount: Int
+    public let onUserEngaged: (() -> Void)?
     public let onRedeemed: () -> Void
 
     @State private var store = PhonebiaStore.shared
@@ -10,8 +11,13 @@ public struct FlashcardChallengeView: View {
     @State private var solvedCount: Int = 0
     @State private var isFlipped: Bool = false
 
-    public init(requiredCount: Int = 3, onRedeemed: @escaping () -> Void) {
+    public init(
+        requiredCount: Int = 3,
+        onUserEngaged: (() -> Void)? = nil,
+        onRedeemed: @escaping () -> Void
+    ) {
         self.requiredCount = max(1, requiredCount)
+        self.onUserEngaged = onUserEngaged
         self.onRedeemed = onRedeemed
     }
 
@@ -50,6 +56,7 @@ public struct FlashcardChallengeView: View {
                     if !isFlipped {
                         Button {
                             HapticAlarmEngine.shared.playHardwareClick()
+                            onUserEngaged?()
                             isFlipped = true
                         } label: {
                             Text("翻開背面答案")
@@ -60,6 +67,7 @@ public struct FlashcardChallengeView: View {
                         HStack(spacing: 10) {
                             Button {
                                 HapticAlarmEngine.shared.playWarningBump()
+                                onUserEngaged?()
                                 store.recordFlashcardReview(
                                     deckID: current.deckID,
                                     cardID: current.card.id,
@@ -81,6 +89,7 @@ public struct FlashcardChallengeView: View {
 
                             Button {
                                 HapticAlarmEngine.shared.playSuccessPulse()
+                                onUserEngaged?()
                                 store.recordFlashcardReview(
                                     deckID: current.deckID,
                                     cardID: current.card.id,

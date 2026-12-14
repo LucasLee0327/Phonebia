@@ -144,4 +144,122 @@ final class Phase2EscalationTests: XCTestCase {
         XCTAssertFalse(store.state.isTonightPosterSeizedNG)
         XCTAssertNil(store.state.tonightPosterSeizedAt)
     }
+
+    func testAudioRouteDetectorMeetingSilentModeOverridesAcoustic() {
+        let noon = makeDate(hour: 14, minute: 0)
+        let quiet = QuietHoursConfig(isEnabled: false, startMinute: 23 * 60, endMinute: 7 * 60)
+
+        let activeMode = AudioRouteDetector.resolveDetonationMode(
+            isHeadphoneConnected: false,
+            headphoneAutoSilentHaptic: false,
+            quietHours: quiet,
+            meetingSilentUntil: noon.addingTimeInterval(1800),
+            at: noon,
+            calendar: taipeiCalendar
+        )
+        XCTAssertTrue(activeMode.isSilentHapticOnly)
+        XCTAssertNotNil(activeMode.statusReason)
+
+        let expiredMode = AudioRouteDetector.resolveDetonationMode(
+            isHeadphoneConnected: false,
+            headphoneAutoSilentHaptic: false,
+            quietHours: quiet,
+            meetingSilentUntil: noon.addingTimeInterval(-10),
+            at: noon,
+            calendar: taipeiCalendar
+        )
+        XCTAssertEqual(expiredMode, .acousticAndVisual)
+    }
+
+    func testAlarmSettingsNewCoolingAndBackdropFieldsBackwardCompatibleDecode() throws {
+        let legacyJSON = """
+        {
+          "theme": "customMedia",
+          "soundProfile": "classicAlarm",
+          "alarmVolume": 0.75
+        }
+        """
+        let decoded = try JSONDecoder().decode(AlarmSettings.self, from: Data(legacyJSON.utf8))
+        XCTAssertTrue(decoded.autoSilenceOnEngagement)
+        XCTAssertEqual(decoded.maxAlarmBurstSeconds, 10.0, accuracy: 0.01)
+        XCTAssertEqual(decoded.customMediaOpacity, 0.48, accuracy: 0.01)
+
+        var custom = AlarmSettings(
+            autoSilenceOnEngagement: false,
+            maxAlarmBurstSeconds: 20.0,
+            customMediaOpacity: 0.72
+        )
+        let encoded = try JSONEncoder().encode(custom)
+        let roundTripped = try JSONDecoder().decode(AlarmSettings.self, from: encoded)
+        XCTAssertFalse(roundTripped.autoSilenceOnEngagement)
+        XCTAssertEqual(roundTripped.maxAlarmBurstSeconds, 20.0, accuracy: 0.01)
+        XCTAssertEqual(roundTripped.customMediaOpacity, 0.72, accuracy: 0.01)
+
+        custom = AlarmSettings(maxAlarmBurstSeconds: 120.0, customMediaOpacity: 0.1)
+        XCTAssertEqual(custom.maxAlarmBurstSeconds, 60.0, accuracy: 0.01)
+        XCTAssertEqual(custom.customMediaOpacity, 0.25, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testAlarmCoordinatorSilenceForActiveTaskKeepsBreachLocked() {
+        let coordinator = AlarmCoordinator.shared
+        coordinator.triggerTestCinemaBreach(level: 3)
+        XCTAssertNotNil(coordinator.activeBreach)
+
+        coordinator.silenceAlarmForActiveTask()
+        XCTAssertNotNil(coordinator.activeBreach)
+        XCTAssertFalse(coordinator.isAlarmSounding)
+        XCTAssertEqual(coordinator.graceRemainingSeconds, 0.0, accuracy: 0.001)
+        XCTAssertTrue(coordinator.isAudioMutedForTask)
+
+        coordinator.dismissActiveBreach(outcome: .abortedInGraceWindow)
+        XCTAssertNil(coordinator.activeBreach)
+        XCTAssertFalse(coordinator.isAudioMutedForTask)
+    }
+
+    @MainActor
+    func testAlarmCoordinatorL2BackgroundLeaveStopsSoundImmediately() {
+        let coordinator = AlarmCoordinator.shared
+        let app = MonitoredApp(name: "Instagram")
+        let l2Session = ActiveBreachSession(
+            id: UUID(),
+            eventID: nil,
+            app: app,
+            ruleTitle: "Focus",
+            warningHeadline: "Stop",
+            warningBadge: "WARN",
+            startedAt: Date(),
+            isTestPreview: false,
+            graceWindowSeconds: 0.0,
+            escalationLevel: 2
+        )
+        coordinator.activeBreach = l2Session
+        coordinator.handleSceneDidEnterBackground(now: Date())
+        XCTAssertNotNil(coordinator.activeBreach)
+        XCTAssertNotNil(coordinator.backgroundedBreachAt)
+        XCTAssertFalse(coordinator.isAlarmSounding)
+        XCTAssertEqual(coordinator.graceRemainingSeconds, 0.0, accuracy: 0.001)
+
+        coordinator.dismissActiveBreach(outcome: .abortedInGraceWindow)
+        XCTAssertNil(coordinator.activeBreach)
+    }
+
+    @MainActor
+    func testPhonebiaStoreMeetingSilentModeActivationAndExpiryPruning() {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("phonebia_meeting_silent_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let store = PhonebiaStore(fileURL: tempURL)
+        let t0 = makeDate(hour: 10, minute: 0)
+        XCTAssertFalse(store.isMeetingSilentActive(at: t0))
+
+        store.setMeetingSilentMode(minutes: 60, now: t0)
+        XCTAssertTrue(store.isMeetingSilentActive(at: t0.addingTimeInterval(300)))
+        XCTAssertEqual(store.meetingSilentRemainingSeconds(at: t0.addingTimeInterval(600)), 3000)
+
+        store.pruneExpiredSessions(now: t0.addingTimeInterval(3601), saveIfChanged: false)
+        XCTAssertNil(store.state.meetingSilentUntil)
+        XCTAssertFalse(store.isMeetingSilentActive(at: t0.addingTimeInterval(3601)))
+    }
 }

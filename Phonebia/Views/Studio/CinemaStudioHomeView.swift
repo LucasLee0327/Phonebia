@@ -43,6 +43,33 @@ public struct CinemaStudioHomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        Button("開啟會議靜音 · 1 小時") {
+                            HapticAlarmEngine.shared.playHardwareClick()
+                            store.setMeetingSilentMode(minutes: 60, now: now)
+                        }
+                        Button("開啟會議靜音 · 2 小時") {
+                            HapticAlarmEngine.shared.playHardwareClick()
+                            store.setMeetingSilentMode(minutes: 120, now: now)
+                        }
+                        Button("開啟會議靜音 · 4 小時") {
+                            HapticAlarmEngine.shared.playHardwareClick()
+                            store.setMeetingSilentMode(minutes: 240, now: now)
+                        }
+                        if store.isMeetingSilentActive(at: now) {
+                            Divider()
+                            Button("立即結束會議靜音", role: .destructive) {
+                                HapticAlarmEngine.shared.playHardwareClick()
+                                store.setMeetingSilentMode(minutes: nil, now: now)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: store.isMeetingSilentActive(at: now) ? "speaker.slash.fill" : "speaker.slash")
+                            .symbolRenderingMode(.monochrome)
+                            .foregroundStyle(store.isMeetingSilentActive(at: now) ? CinemaTheme.patinaGreen : CinemaTheme.ivoryInk.opacity(0.88))
+                    }
+                    .accessibilityLabel("會議靜音模式")
+
                     Button {
                         HapticAlarmEngine.shared.playHardwareClick()
                         router.routeToSilentEmergencyPass(forAppID: nil)

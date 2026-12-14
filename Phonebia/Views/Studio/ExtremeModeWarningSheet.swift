@@ -16,47 +16,51 @@ public struct ExtremeModeWarningSheet: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    HardwareCard(borderColor: IndustrialTheme.alertCrimson) {
+                VStack(alignment: .leading, spacing: 20) {
+                    CelluloidCard(borderColor: CinemaTheme.safelightRed.opacity(0.65)) {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 10) {
                                 Image(systemName: "exclamationmark.octagon.fill")
-                                    .font(.title)
-                                    .foregroundStyle(IndustrialTheme.alertCrimson)
+                                    .font(.title2)
+                                    .foregroundStyle(CinemaTheme.safelightRed)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("EXTREME MODULE · 高壓警戒確認")
-                                        .font(IndustrialTheme.mono(11, weight: .bold))
-                                        .foregroundStyle(IndustrialTheme.alertCrimson)
-                                    Text("極端警報模式解鎖前風險告知")
-                                        .font(IndustrialTheme.display(18, weight: .bold))
-                                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                                        .font(CinemaTheme.eyebrow(10, weight: .bold))
+                                        .foregroundStyle(CinemaTheme.safelightRed)
+                                        .tracking(1.4)
+                                    Text("極端高壓警報解鎖前風險告知")
+                                        .font(CinemaTheme.editorialSerif(18, weight: .bold))
+                                        .foregroundStyle(CinemaTheme.ivoryInk)
                                 }
                             }
 
-                            Text("此模組包含高對比「核廠紅黑警示畫面（Red Alert）」以及「雙音警笛／尖銳高頻蜂鳴」音效。\n\n如果你曾經對國家級警報、防空警報或突然巨響產生心悸、恐慌或創傷反應，強烈建議不要開啟此模式；一般的「自我審問畫面 + 經典鬧鐘／自訂錄音」已經足夠有效。")
-                                .font(.subheadline)
-                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                            Text("此模組包含強化暗房紅光視覺，以及「核廠雙音警笛／高頻急促蜂鳴」音效。\n\n如果你曾經對國家級警報、防空警報或突然巨響產生心悸、恐慌或創傷反應，強烈建議維持「安全預設 + 自錄吐槽語音」，效果已經足夠強且不易產生厭惡逃避。")
+                                .font(CinemaTheme.body(14))
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                                .lineSpacing(4)
                         }
                     }
 
-                    HardwareCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            SectionHeaderTag("CONFIRM", title: "請逐項確認以下事項才能解鎖")
+                    EditorialRule()
 
-                            Toggle(isOn: $ackStartleRisk) {
-                                Text("我了解此模式會使用高壓紅黑視覺與較尖銳的警報頻率，可能造成驚嚇或生理緊張。")
-                                    .font(.subheadline)
-                            }
-                            .tint(IndustrialTheme.alertCrimson)
+                    VStack(alignment: .leading, spacing: 14) {
+                        EditorialSectionHeader("CONFIRM", title: "請逐項確認以下事項才能解鎖")
 
-                            Divider().overlay(IndustrialTheme.hairline)
-
-                            Toggle(isOn: $ackNoTraumaHistory) {
-                                Text("我確認目前身心狀況適合使用高強度警示，且不會在安靜／開車等危險場合誤用。")
-                                    .font(.subheadline)
-                            }
-                            .tint(IndustrialTheme.alertCrimson)
+                        Toggle(isOn: $ackStartleRisk) {
+                            Text("我了解此模式會使用高壓紅光與較尖銳的警報頻率，可能造成驚嚇或生理緊張。")
+                                .font(CinemaTheme.body(14))
+                                .foregroundStyle(CinemaTheme.ivoryInk)
                         }
+                        .tint(CinemaTheme.safelightRed)
+
+                        EditorialRule()
+
+                        Toggle(isOn: $ackNoTraumaHistory) {
+                            Text("我確認目前身心狀況適合使用高強度警示，且不會在安靜／開車等危險場合誤用。")
+                                .font(CinemaTheme.body(14))
+                                .foregroundStyle(CinemaTheme.ivoryInk)
+                        }
+                        .tint(CinemaTheme.safelightRed)
                     }
 
                     Button {
@@ -71,19 +75,23 @@ public struct ExtremeModeWarningSheet: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.alertCrimson))
+                    .buttonStyle(CinemaActionButtonStyle(
+                        fill: (ackStartleRisk && ackNoTraumaHistory) ? CinemaTheme.safelightRed : CinemaTheme.celluloidSurface,
+                        foreground: (ackStartleRisk && ackNoTraumaHistory) ? .white : CinemaTheme.silverHalideSecondary
+                    ))
                     .disabled(!(ackStartleRisk && ackNoTraumaHistory))
 
                     Button("保持安全預設，取消返回") {
                         dismiss()
                     }
-                    .font(IndustrialTheme.mono(12, weight: .semibold))
-                    .foregroundStyle(IndustrialTheme.inkSecondary)
+                    .font(CinemaTheme.body(13, weight: .medium))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                    .frame(maxWidth: .infinity)
                     .padding(.top, 4)
                 }
-                .padding(16)
+                .padding(20)
             }
-            .background(IndustrialTheme.background.ignoresSafeArea())
+            .background(CinemaTheme.cinemaObsidian.ignoresSafeArea())
             .navigationTitle("極端模式安全鎖")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

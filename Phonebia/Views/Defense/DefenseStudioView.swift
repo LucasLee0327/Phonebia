@@ -111,7 +111,6 @@ public struct DefenseStudioView: View {
             VStack(spacing: 12) {
                 Toggle("啟用 30m 累加防麻木升級（L0–L4）", isOn: settingsBinding(\.escalationEnabled))
                 Toggle("L2+ 啟用 2.0 秒社死倒數引爆條", isOn: settingsBinding(\.detonationCountdownEnabled))
-                Toggle("配戴耳機／藍牙自動切最高觸覺模式", isOn: settingsBinding(\.headphoneAutoSilentHaptic))
                 Toggle("夜間 Quiet Hours（23:00–07:00）僅震動不響鈴", isOn: Binding(
                     get: { store.state.alarmSettings.quietHours.isEnabled },
                     set: { val in

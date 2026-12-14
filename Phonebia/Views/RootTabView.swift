@@ -92,6 +92,35 @@ public struct RootTabView: View {
             .overlay(alignment: .bottom) {
                 Rectangle().fill(CinemaTheme.patinaGreen.opacity(0.45)).frame(height: 0.5)
             }
+        } else if store.isMeetingSilentActive(at: now) {
+            HStack(spacing: 10) {
+                StatusLED(color: CinemaTheme.patinaGreen, pulsing: false, size: 7)
+                Text("會議靜音 · 僅強震動")
+                    .font(CinemaTheme.body(12, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.ivoryInk)
+                    .lineLimit(1)
+                Spacer()
+                Text(formatRemaining(store.meetingSilentRemainingSeconds(at: now)))
+                    .font(CinemaTheme.numeric(12, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.patinaGreen)
+                Button("結束") {
+                    HapticAlarmEngine.shared.playHardwareClick()
+                    store.setMeetingSilentMode(minutes: nil, now: now)
+                }
+                .font(CinemaTheme.body(11, weight: .semibold))
+                .foregroundStyle(CinemaTheme.cinemaObsidian)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(CinemaTheme.patinaGreen)
+                .clipShape(Capsule())
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+            .background(CinemaTheme.elevatedReel)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(CinemaTheme.patinaGreen.opacity(0.45)).frame(height: 0.5)
+            }
         }
     }
 

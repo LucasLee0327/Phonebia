@@ -186,6 +186,10 @@ public final class PhonebiaStore {
             state.quickLock = nil
             changed = true
         }
+        if let silentUntil = state.meetingSilentUntil, silentUntil <= now {
+            state.meetingSilentUntil = nil
+            changed = true
+        }
         if let focus = state.activeFocusSession, focus.targetEndAt <= now {
             let reel = CompletedFocusReel(
                 title: focus.title,
@@ -624,6 +628,27 @@ public final class PhonebiaStore {
         }
         if state.alarmSettings.soundProfile.isExtreme {
             state.alarmSettings.soundProfile = .classicAlarm
+        }
+        save()
+    }
+
+    // MARK: - Meeting Stealth Mode
+
+    public func isMeetingSilentActive(at now: Date = Date()) -> Bool {
+        guard let until = state.meetingSilentUntil else { return false }
+        return until > now
+    }
+
+    public func meetingSilentRemainingSeconds(at now: Date = Date()) -> Int {
+        guard let until = state.meetingSilentUntil, until > now else { return 0 }
+        return max(0, Int(ceil(until.timeIntervalSince(now))))
+    }
+
+    public func setMeetingSilentMode(minutes: Int?, now: Date = Date()) {
+        if let minutes, minutes > 0 {
+            state.meetingSilentUntil = now.addingTimeInterval(TimeInterval(minutes * 60))
+        } else {
+            state.meetingSilentUntil = nil
         }
         save()
     }

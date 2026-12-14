@@ -273,6 +273,11 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
     public var quietHours: QuietHoursConfig
     public var l4OptInEnabled: Bool
     public var showTabloidHeadlines: Bool
+    public var autoSilenceOnEngagement: Bool
+    /// 0.0 = continuous until manually silenced / task engagement; otherwise 1...60s
+    public var maxAlarmBurstSeconds: Double
+    /// Backdrop opacity when customMedia is active (0.25...0.85)
+    public var customMediaOpacity: Double
 
     public init(
         theme: WarningTheme = .clinicalAudit,
@@ -302,7 +307,10 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         headphoneAutoSilentHaptic: Bool = true,
         quietHours: QuietHoursConfig = QuietHoursConfig(),
         l4OptInEnabled: Bool = false,
-        showTabloidHeadlines: Bool = true
+        showTabloidHeadlines: Bool = true,
+        autoSilenceOnEngagement: Bool = true,
+        maxAlarmBurstSeconds: Double = 10.0,
+        customMediaOpacity: Double = 0.48
     ) {
         self.theme = theme
         self.soundProfile = soundProfile
@@ -332,6 +340,9 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.quietHours = quietHours
         self.l4OptInEnabled = l4OptInEnabled
         self.showTabloidHeadlines = showTabloidHeadlines
+        self.autoSilenceOnEngagement = autoSilenceOnEngagement
+        self.maxAlarmBurstSeconds = max(0.0, min(60.0, maxAlarmBurstSeconds))
+        self.customMediaOpacity = max(0.25, min(0.85, customMediaOpacity))
     }
 
     public init(from decoder: Decoder) throws {
@@ -369,6 +380,11 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.quietHours = try container.decodeIfPresent(QuietHoursConfig.self, forKey: .quietHours) ?? defaults.quietHours
         self.l4OptInEnabled = try container.decodeIfPresent(Bool.self, forKey: .l4OptInEnabled) ?? defaults.l4OptInEnabled
         self.showTabloidHeadlines = try container.decodeIfPresent(Bool.self, forKey: .showTabloidHeadlines) ?? defaults.showTabloidHeadlines
+        self.autoSilenceOnEngagement = try container.decodeIfPresent(Bool.self, forKey: .autoSilenceOnEngagement) ?? defaults.autoSilenceOnEngagement
+        let rawBurst = try container.decodeIfPresent(Double.self, forKey: .maxAlarmBurstSeconds) ?? defaults.maxAlarmBurstSeconds
+        self.maxAlarmBurstSeconds = max(0.0, min(60.0, rawBurst))
+        let rawOpacity = try container.decodeIfPresent(Double.self, forKey: .customMediaOpacity) ?? defaults.customMediaOpacity
+        self.customMediaOpacity = max(0.25, min(0.85, rawOpacity))
     }
 
     public func pickCustomMedia(from items: [CustomMediaItem], avoiding previousID: UUID? = nil) -> CustomMediaItem? {

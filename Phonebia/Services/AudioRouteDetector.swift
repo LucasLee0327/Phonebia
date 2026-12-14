@@ -81,9 +81,13 @@ public enum AudioRouteDetector {
         isHeadphoneConnected: Bool,
         headphoneAutoSilentHaptic: Bool,
         quietHours: QuietHoursConfig,
+        meetingSilentUntil: Date? = nil,
         at date: Date = Date(),
         calendar: Calendar = .current
     ) -> DetonationOutputMode {
+        if let meetingSilentUntil, meetingSilentUntil > date {
+            return .silentMaxHapticAndFlash(reason: "會議／靜音場合模式中，已切換最高強度觸覺＋視覺鎖定")
+        }
         if headphoneAutoSilentHaptic && isHeadphoneConnected {
             return .silentMaxHapticAndFlash(reason: "偵測到耳機／藍牙，已切換最高強度觸覺＋螢幕警示")
         }

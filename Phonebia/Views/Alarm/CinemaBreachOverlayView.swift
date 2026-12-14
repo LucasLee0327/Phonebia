@@ -78,7 +78,7 @@ public struct CinemaBreachOverlayView: View {
                             graceBufferBanner
                         }
 
-                        if level >= 2 && (coordinator.isAlarmSounding || session.detonationMode.statusReason != nil) {
+                        if level >= 2 && (coordinator.isAlarmSounding || coordinator.isAudioMutedForTask || session.detonationMode.statusReason != nil) {
                             detonationStatusStrip
                         }
 
@@ -136,10 +136,11 @@ public struct CinemaBreachOverlayView: View {
         ZStack {
             CinemaTheme.cinemaObsidian.ignoresSafeArea()
 
-            // Ambient darkroom safelight wash on L3+
-            if level >= 3 {
+            // Ambient darkroom safelight wash on L3+ or unlocked redAlert theme
+            if level >= 3 || (settings.theme == .redAlert && settings.extremeModeUnlocked && level >= 2) {
+                let washOpacity = (settings.theme == .redAlert && settings.extremeModeUnlocked) ? 0.28 : 0.18
                 RadialGradient(
-                    colors: [CinemaTheme.safelightRed.opacity(0.18), Color.clear],
+                    colors: [CinemaTheme.safelightRed.opacity(washOpacity), Color.clear],
                     center: .top,
                     startRadius: 20,
                     endRadius: 460
@@ -150,7 +151,7 @@ public struct CinemaBreachOverlayView: View {
             if settings.theme == .customMedia, let media = resolveCustomMedia() {
                 AnimatedMediaView(item: media, contentMode: .scaleAspectFill)
                     .ignoresSafeArea()
-                    .opacity(0.42)
+                    .opacity(settings.customMediaOpacity)
             }
 
             if !reduceMotion && level >= 2 && session.detonationMode.isSilentHapticOnly {
@@ -194,6 +195,27 @@ public struct CinemaBreachOverlayView: View {
                 }
 
                 Spacer()
+
+                if level >= 2 && (coordinator.isAlarmSounding || coordinator.graceRemainingSeconds > 0.02) {
+                    Button {
+                        HapticAlarmEngine.shared.playHardwareClick()
+                        coordinator.silenceAlarmForActiveTask()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "speaker.slash.fill")
+                                .font(.caption2)
+                            Text("先靜音")
+                                .font(CinemaTheme.body(11, weight: .semibold))
+                        }
+                        .foregroundStyle(CinemaTheme.ivoryInk)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(CinemaTheme.celluloidSurface)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().strokeBorder(CinemaTheme.hairline, lineWidth: 0.7))
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 Text(String(format: "CUT+%02d:%02d", elapsed / 60, elapsed % 60))
                     .font(CinemaTheme.numeric(12, weight: .semibold))
@@ -400,7 +422,14 @@ public struct CinemaBreachOverlayView: View {
 
     private var detonationStatusStrip: some View {
         HStack(spacing: 10) {
-            if let reason = session.detonationMode.statusReason {
+            if coordinator.isAudioMutedForTask {
+                Image(systemName: "speaker.slash.fill")
+                    .foregroundStyle(CinemaTheme.patinaGreen)
+                Text("已靜音 · 畫面維持鎖定，請完成下方冷靜步驟")
+                    .font(CinemaTheme.body(12, weight: .medium))
+                    .foregroundStyle(CinemaTheme.ivoryInk)
+                Spacer()
+            } else if let reason = session.detonationMode.statusReason {
                 Image(systemName: "iphone.radiowaves.left.and.right")
                     .foregroundStyle(CinemaTheme.kodakGold)
                 Text(reason)
@@ -420,6 +449,13 @@ public struct CinemaBreachOverlayView: View {
         .padding(.vertical, 8)
         .background(CinemaTheme.celluloidSurface)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func silenceIfAutoMuteEnabled() {
+        guard store.state.alarmSettings.autoSilenceOnEngagement else { return }
+        if coordinator.isAlarmSounding || coordinator.graceRemainingSeconds > 0.02 {
+            coordinator.silenceAlarmForActiveTask()
+        }
     }
 
     // MARK: - Level-Specific Unlock Controls
@@ -481,7 +517,10 @@ public struct CinemaBreachOverlayView: View {
 
             switch l2UnlockTab {
             case .grounding:
-                GroundingExerciseView(durationSeconds: 30) {
+                GroundingExerciseView(
+                    durationSeconds: 30,
+                    onUserEngaged: { silenceIfAutoMuteEnabled() }
+                ) {
                     coordinator.dismissActiveBreach(outcome: .dismissed)
                 }
             case .declare:
@@ -496,6 +535,11 @@ public struct CinemaBreachOverlayView: View {
                         .background(CinemaTheme.celluloidSurface)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(CinemaTheme.hairline, lineWidth: 0.7))
+                        .onChange(of: declaredIntent) { _, newValue in
+                            if !newValue.isEmpty {
+                                silenceIfAutoMuteEnabled()
+                            }
+                        }
 
                     let valid = declaredIntent.trimmingCharacters(in: .whitespacesAndNewlines).count >= 4
                     Button {
@@ -533,7 +577,10 @@ public struct CinemaBreachOverlayView: View {
             switch l3RedeemTab {
             case .flashcards:
                 if hasCards {
-                    FlashcardChallengeView(requiredCount: 3) {
+                    FlashcardChallengeView(
+                        requiredCount: 3,
+                        onUserEngaged: { silenceIfAutoMuteEnabled() }
+                    ) {
                         coordinator.redeemActiveBreach(outcome: .dismissed)
                     }
                 } else {
@@ -567,6 +614,11 @@ public struct CinemaBreachOverlayView: View {
                         .foregroundStyle(CinemaTheme.ivoryInk)
                         .autocorrectionDisabled()
                         .padding(.vertical, 8)
+                        .onChange(of: typedRedemption) { _, newValue in
+                            if !newValue.isEmpty {
+                                silenceIfAutoMuteEnabled()
+                            }
+                        }
                     EditorialRule(opacity: matches ? 0.65 : 0.25)
                 }
 
@@ -599,12 +651,27 @@ public struct CinemaBreachOverlayView: View {
 
             Button {
                 HapticAlarmEngine.shared.playHardwareClick()
+                silenceIfAutoMuteEnabled()
                 showQRScanner = true
             } label: {
                 Label("開啟相機掃描實體 QR Code 鑰匙", systemImage: "qrcode.viewfinder")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(CinemaActionButtonStyle())
+
+            if coordinator.isAlarmSounding || coordinator.graceRemainingSeconds > 0.02 {
+                Button {
+                    HapticAlarmEngine.shared.playHardwareClick()
+                    coordinator.silenceAlarmForActiveTask()
+                } label: {
+                    Label("靜音等待 180 秒冷靜（畫面保持鎖定）", systemImage: "speaker.slash.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CinemaActionButtonStyle(
+                    fill: CinemaTheme.celluloidSurface,
+                    foreground: CinemaTheme.ivoryInk
+                ))
+            }
 
             Text("若目前出門在外無法掃碼，可等待下方 180 秒冷靜容錯倒數完成後向右滑動解除。")
                 .font(CinemaTheme.body(12))

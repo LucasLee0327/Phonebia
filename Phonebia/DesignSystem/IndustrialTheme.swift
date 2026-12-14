@@ -93,7 +93,7 @@ public struct StatusLED: View {
     public let pulsing: Bool
     public var size: CGFloat = 8
 
-    @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(color: Color, pulsing: Bool = true, size: CGFloat = 8) {
         self.color = color
@@ -103,24 +103,28 @@ public struct StatusLED: View {
 
     public var body: some View {
         ZStack {
-            if pulsing {
+            if pulsing && !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let wave = 0.5 + 0.5 * sin(t * (.pi / 1.1))
+                    let scale = 0.78 + 0.44 * wave
+                    let opacity = 0.62 - 0.44 * wave
+                    Circle()
+                        .fill(color.opacity(opacity))
+                        .frame(width: size * 2.1, height: size * 2.1)
+                        .scaleEffect(scale)
+                }
+            } else if pulsing {
                 Circle()
-                    .fill(color.opacity(0.35))
+                    .fill(color.opacity(0.30))
                     .frame(width: size * 2.1, height: size * 2.1)
-                    .scaleEffect(pulse ? 1.25 : 0.75)
-                    .opacity(pulse ? 0.15 : 0.65)
             }
             Circle()
                 .fill(color)
                 .frame(width: size, height: size)
                 .shadow(color: color.opacity(0.6), radius: 4)
         }
-        .onAppear {
-            guard pulsing else { return }
-            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
-                pulse = true
-            }
-        }
+        .frame(width: size * 2.4, height: size * 2.4)
     }
 }
 

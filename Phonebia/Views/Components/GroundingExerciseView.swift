@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct GroundingExerciseView: View {
     public let durationSeconds: Int
+    public let onUserEngaged: (() -> Void)?
     public let onComplete: () -> Void
 
     private static let prompts: [(index: Int, badge: String, prompt: String)] = [
@@ -18,8 +19,13 @@ public struct GroundingExerciseView: View {
 
     private let ticker = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
-    public init(durationSeconds: Int = 30, onComplete: @escaping () -> Void) {
+    public init(
+        durationSeconds: Int = 30,
+        onUserEngaged: (() -> Void)? = nil,
+        onComplete: @escaping () -> Void
+    ) {
         self.durationSeconds = max(5, durationSeconds)
+        self.onUserEngaged = onUserEngaged
         self.onComplete = onComplete
         self._remainingSeconds = State(initialValue: max(5, durationSeconds))
     }
@@ -45,6 +51,7 @@ public struct GroundingExerciseView: View {
                 let checked = checkedSteps.contains(step.index)
                 Button {
                     HapticAlarmEngine.shared.playHardwareClick()
+                    onUserEngaged?()
                     if checked {
                         checkedSteps.remove(step.index)
                     } else {
