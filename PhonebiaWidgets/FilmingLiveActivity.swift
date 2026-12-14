@@ -29,8 +29,7 @@ struct FilmingLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: context.attributes.startedAt...context.attributes.targetEndAt, countsDown: true)
-                        .font(.system(size: 22, weight: .semibold))
-                        .width(.compressed)
+                        .font(.system(size: 22, weight: .semibold).width(.compressed))
                         .monospacedDigit()
                         .foregroundStyle(brass)
                 }
@@ -109,8 +108,7 @@ struct FilmingLiveActivity: Widget {
                     .lineLimit(1)
                 Spacer()
                 Text(timerInterval: context.attributes.startedAt...context.attributes.targetEndAt, countsDown: true)
-                    .font(.system(size: 28, weight: .light))
-                    .width(.compressed)
+                    .font(.system(size: 28, weight: .light).width(.compressed))
                     .monospacedDigit()
                     .foregroundStyle(brass)
             }
