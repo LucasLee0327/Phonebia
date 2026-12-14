@@ -1,9 +1,9 @@
 {
   "name": "Phonebia",
   "identifier": "com.phonebia.sidestore.source",
-  "subtitle": "iPhone 行為介入與專注防線",
+  "subtitle": "iPhone 人生電影院 × 專注防線",
   "description": "Phonebia 官方自動更新源（由 GitHub Actions 自動打包與同步）。",
-  "tintColor": "#FF4D1C",
+  "tintColor": "#E5A93C",
   "sourceURL": "https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/apps.json",
   "iconURL": "https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
   "news": [],
@@ -12,11 +12,20 @@
       "name": "Phonebia",
       "bundleIdentifier": "com.phonebia.app",
       "developerName": "LucasLee0327",
-      "subtitle": "打破大拇指的無意識反射，把滑手機的衝動瞬間打斷",
-      "localizedDescription": "Phonebia 是一款專為 iPhone 打造的行為介入與專注防線 App。支援全域通話自動放行、通行證嚴格到期警報守衛、自訂錄音輪播、GIF 警示圖與 Safari 網站封鎖。",
+      "subtitle": "35mm 人生電影院 × 開拍專注計時器 × 社死防線",
+      "localizedDescription": "Phonebia 2.0（Reel of Life）將專注化為一場 35mm 電影拍攝。支援開拍專注計時、4000 週膠捲時間軸、防麻木 L0–L4 戲劇介入、閃卡贖回與 Safari 網站封鎖。",
       "category": "utilities",
-      "tintColor": "#FF4D1C",
+      "tintColor": "#E5A93C",
       "versions": [
+        {
+          "version": "2.0.0",
+          "buildVersion": "22",
+          "date": "2026-12-14",
+          "localizedDescription": "Merge pull request #1 from LucasLee0327/feat/reel-of-life\n\nfeat: Phonebia 2.0 Reel of Life (Phase 0-5)",
+          "downloadURL": "https://github.com/LucasLee0327/Phonebia/releases/download/v2.0.0-b22/Phonebia-unsigned.ipa",
+          "size": 6487104,
+          "minOSVersion": "18.0"
+        },
         {
           "version": "1.2.0",
           "buildVersion": "9",
@@ -29,9 +38,13 @@
       ],
       "iconURL": "https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/Phonebia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "appPermissions": {
-        "entitlements": [],
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
         "privacy": {
-          "NSMicrophoneUsageDescription": "Phonebia 需要麥克風權限，讓您直接在 App 內錄製專屬的自訂語音提醒音（錄音僅儲存在本機裝置中）。"
+          "NSMicrophoneUsageDescription": "Phonebia 需要麥克風權限，讓您直接在 App 內錄製專屬的自訂語音提醒音（錄音僅儲存在本機裝置中）。",
+          "NSCameraUsageDescription": "Phonebia 需要相機權限，僅用於 L4 選配模式掃描你預先列印的實體 QR Code 鑰匙解除鎖定。",
+          "NSAlarmKitUsageDescription": "Phonebia 需要鬧鐘權限，用於在你設定的開拍專注計時殺青或通行證到期時可靠喚醒提醒。"
         }
       }
     }
