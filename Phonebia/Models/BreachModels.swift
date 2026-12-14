@@ -224,6 +224,13 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
     public var cinemaProfile: CinemaProfileState
     public var isTonightPosterSeizedNG: Bool
     public var tonightPosterSeizedAt: Date?
+    public var flashcardDecks: [FlashcardDeck]
+    public var learningRedirectTargets: [LearningRedirectTarget]
+    public var pendingRedirectClaim: RedirectPendingClaim?
+    public var dailyDoubleBonusCount: Int
+    public var dailyDoubleBonusDate: Date?
+    public var totalDoubleBonusCredits: Int
+    public var qrKeyConfig: QRKeyConfig
 
     public init(
         schemaVersion: Int = 3,
@@ -255,7 +262,14 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         completedFocusReels: [CompletedFocusReel] = [],
         cinemaProfile: CinemaProfileState = CinemaProfileState(),
         isTonightPosterSeizedNG: Bool = false,
-        tonightPosterSeizedAt: Date? = nil
+        tonightPosterSeizedAt: Date? = nil,
+        flashcardDecks: [FlashcardDeck] = [],
+        learningRedirectTargets: [LearningRedirectTarget] = LearningRedirectTarget.defaultTargets,
+        pendingRedirectClaim: RedirectPendingClaim? = nil,
+        dailyDoubleBonusCount: Int = 0,
+        dailyDoubleBonusDate: Date? = nil,
+        totalDoubleBonusCredits: Int = 0,
+        qrKeyConfig: QRKeyConfig = QRKeyConfig()
     ) {
         self.schemaVersion = schemaVersion
         self.monitoredApps = monitoredApps
@@ -287,6 +301,13 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.cinemaProfile = cinemaProfile
         self.isTonightPosterSeizedNG = isTonightPosterSeizedNG
         self.tonightPosterSeizedAt = tonightPosterSeizedAt
+        self.flashcardDecks = flashcardDecks
+        self.learningRedirectTargets = learningRedirectTargets
+        self.pendingRedirectClaim = pendingRedirectClaim
+        self.dailyDoubleBonusCount = dailyDoubleBonusCount
+        self.dailyDoubleBonusDate = dailyDoubleBonusDate
+        self.totalDoubleBonusCredits = totalDoubleBonusCredits
+        self.qrKeyConfig = qrKeyConfig
     }
 
     public init(from decoder: Decoder) throws {
@@ -321,6 +342,13 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.cinemaProfile = try container.decodeIfPresent(CinemaProfileState.self, forKey: .cinemaProfile) ?? CinemaProfileState()
         self.isTonightPosterSeizedNG = try container.decodeIfPresent(Bool.self, forKey: .isTonightPosterSeizedNG) ?? false
         self.tonightPosterSeizedAt = try container.decodeIfPresent(Date.self, forKey: .tonightPosterSeizedAt)
+        self.flashcardDecks = try container.decodeIfPresent([FlashcardDeck].self, forKey: .flashcardDecks) ?? []
+        self.learningRedirectTargets = try container.decodeIfPresent([LearningRedirectTarget].self, forKey: .learningRedirectTargets) ?? LearningRedirectTarget.defaultTargets
+        self.pendingRedirectClaim = try container.decodeIfPresent(RedirectPendingClaim.self, forKey: .pendingRedirectClaim)
+        self.dailyDoubleBonusCount = try container.decodeIfPresent(Int.self, forKey: .dailyDoubleBonusCount) ?? 0
+        self.dailyDoubleBonusDate = try container.decodeIfPresent(Date.self, forKey: .dailyDoubleBonusDate)
+        self.totalDoubleBonusCredits = try container.decodeIfPresent(Int.self, forKey: .totalDoubleBonusCredits) ?? 0
+        self.qrKeyConfig = try container.decodeIfPresent(QRKeyConfig.self, forKey: .qrKeyConfig) ?? QRKeyConfig()
     }
 
     public static func seededDefault(now: Date = Date()) -> PhonebiaState {

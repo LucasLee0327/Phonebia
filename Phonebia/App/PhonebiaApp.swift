@@ -42,6 +42,7 @@ public struct PhonebiaApp: App {
                         store.pruneExpiredSessions(now: Date(), saveIfChanged: true)
                         PassEnforcementService.shared.syncActivePasses()
                         coordinator.handleSceneDidBecomeActive()
+                        LearningRedirectService.shared.evaluateReturnOnActive(store: store)
                     case .background:
                         coordinator.handleSceneDidEnterBackground()
                     default:

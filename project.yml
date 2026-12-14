@@ -6,6 +6,11 @@ options:
   defaultConfig: Release
   createIntermediateGroups: true
 
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    from: "0.9.19"
+
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -43,6 +48,7 @@ targets:
           - "$(inherited)"
           - "@executable_path/Frameworks"
     dependencies:
+      - package: ZIPFoundation
       - target: PhonebiaSafariExtension
         embed: true
         codeSign: false
@@ -76,6 +82,7 @@ targets:
       - path: PhonebiaTests
     dependencies:
       - target: Phonebia
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.phonebia.app.tests

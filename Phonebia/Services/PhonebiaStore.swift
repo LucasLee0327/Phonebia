@@ -789,6 +789,114 @@ public final class PhonebiaStore {
         save()
     }
 
+    // MARK: - Flashcards, Learning Redirects & QR Key
+
+    @discardableResult
+    public func addOrMergeFlashcardDeck(
+        name: String,
+        sourceType: FlashcardSourceType,
+        cards: [Flashcard],
+        at now: Date = Date()
+    ) -> FlashcardDeck {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = cleanName.isEmpty ? "匯入牌組" : cleanName
+
+        if let idx = state.flashcardDecks.firstIndex(where: {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == resolvedName.lowercased()
+        }) {
+            var existing = state.flashcardDecks[idx]
+            var seenKeys = Set(existing.cards.map { card in
+                card.guid ?? "\(card.front.lowercased())::\(card.back.lowercased())"
+            })
+            for card in cards {
+                let key = card.guid ?? "\(card.front.lowercased())::\(card.back.lowercased())"
+                if !seenKeys.contains(key) {
+                    seenKeys.insert(key)
+                    existing.cards.append(card)
+                }
+            }
+            existing.updatedAt = now
+            state.flashcardDecks[idx] = existing
+            save()
+            return existing
+        }
+
+        let deck = FlashcardDeck(
+            name: resolvedName,
+            sourceType: sourceType,
+            cards: cards,
+            createdAt: now,
+            updatedAt: now
+        )
+        state.flashcardDecks.insert(deck, at: 0)
+        save()
+        return deck
+    }
+
+    public func deleteFlashcardDeck(id: UUID) {
+        state.flashcardDecks.removeAll { $0.id == id }
+        save()
+    }
+
+    public func recordFlashcardReview(
+        deckID: UUID,
+        cardID: UUID,
+        quality: Int,
+        at now: Date = Date()
+    ) {
+        guard let deckIdx = state.flashcardDecks.firstIndex(where: { $0.id == deckID }),
+              let cardIdx = state.flashcardDecks[deckIdx].cards.firstIndex(where: { $0.id == cardID }) else {
+            return
+        }
+        let updated = SM2Scheduler.review(
+            card: state.flashcardDecks[deckIdx].cards[cardIdx],
+            quality: quality,
+            at: now
+        )
+        state.flashcardDecks[deckIdx].cards[cardIdx] = updated
+        state.flashcardDecks[deckIdx].updatedAt = now
+        save()
+    }
+
+    public func updateLearningRedirectTargets(_ targets: [LearningRedirectTarget]) {
+        state.learningRedirectTargets = targets
+        save()
+    }
+
+    public func setPendingRedirectClaim(_ claim: RedirectPendingClaim?) {
+        state.pendingRedirectClaim = claim
+        save()
+    }
+
+    @discardableResult
+    public func recordDoubleBonusGrant(
+        at now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        if let date = state.dailyDoubleBonusDate, !calendar.isDate(date, inSameDayAs: now) {
+            state.dailyDoubleBonusCount = 0
+        }
+        state.dailyDoubleBonusDate = now
+        guard state.dailyDoubleBonusCount < 3 else {
+            save()
+            return false
+        }
+        state.dailyDoubleBonusCount += 1
+        state.totalDoubleBonusCredits += 1
+        save()
+        return true
+    }
+
+    public func updateQRKeyConfig(_ config: QRKeyConfig) {
+        state.qrKeyConfig = config
+        save()
+    }
+
+    public func regenerateQRKeyToken() {
+        state.qrKeyConfig.secretToken = UUID().uuidString
+        save()
+    }
+
     // MARK: - Onboarding & SideStore 7-Day Signature Tracker
 
     public func completeOnboarding() {

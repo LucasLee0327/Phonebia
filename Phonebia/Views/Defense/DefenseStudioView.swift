@@ -13,6 +13,8 @@ public struct DefenseStudioView: View {
     @State private var store = PhonebiaStore.shared
     @State private var selectedDrawer: DefenseDrawer = .appsAndWeb
     @State private var showPasscodeSetup: Bool = false
+    @State private var newRedirectName: String = ""
+    @State private var newRedirectScheme: String = ""
 
     public init() {}
 
@@ -147,30 +149,81 @@ public struct DefenseStudioView: View {
 
     private var costAndRedirectPlaceholderView: some View {
         VStack(spacing: 14) {
-            CelluloidCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    ReelSectionHeader("DECKS", title: "多來源閃卡贖回庫", trailing: "PHASE 3")
-                    Text("支援匯入 Anki `.apkg` / `.txt`、Quizlet `.tsv`、繁體中文 Big5/UTF-8 `.csv` 與 Obsidian `.md`；觸發 L3 燒熔封條後，答對 3 張到期卡即可顯影。")
-                        .font(.caption)
-                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                }
-            }
+            FlashcardManagerView()
+            learningRedirectTargetsCard
+            QRKeyGeneratorView()
+        }
+    }
 
-            CelluloidCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    ReelSectionHeader("REDIRECT", title: "衝動導流學習 App", trailing: "PHASE 3")
-                    Text("在攔截頁可一鍵轉向 Anki、Notion、GoodNotes、Obsidian 等學習 App；停留滿 180 秒返回即可自動撕除 NG 封條並獲得雙倍充能。")
-                        .font(.caption)
-                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                }
-            }
+    private var learningRedirectTargetsCard: some View {
+        CelluloidCard {
+            VStack(alignment: .leading, spacing: 12) {
+                ReelSectionHeader(
+                    "REDIRECT",
+                    title: "衝動導流學習 App 清單",
+                    trailing: "180s 雙倍充能"
+                )
 
-            CelluloidCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    ReelSectionHeader("QR KEY", title: "L4 實體 QR Code 鑰匙", trailing: "OPT-IN")
-                    Text("可列印專屬實體鑰匙貼於書桌或遠處牆面，於選配最高警戒級別要求掃碼解鎖（並內建 180 秒冷靜容錯救生索）。")
-                        .font(.caption)
-                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                Text("點擊攔截頁「改去讀書」將立刻停止警報並跳轉啟用的學習 App；停留滿 180 秒返回可獲雙倍充能並撕除 L3 NG 封條（每日上限 3 次）。")
+                    .font(.caption)
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+
+                ForEach(store.state.learningRedirectTargets) { target in
+                    HStack {
+                        Image(systemName: target.symbolName)
+                            .foregroundStyle(CinemaTheme.kodakGold)
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(target.name)
+                                .font(CinemaTheme.rounded(14, weight: .bold))
+                                .foregroundStyle(CinemaTheme.ivoryInk)
+                            Text(target.urlScheme)
+                                .font(CinemaTheme.mono(10))
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                        }
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { target.isEnabled },
+                            set: { enabled in
+                                var list = store.state.learningRedirectTargets
+                                if let idx = list.firstIndex(where: { $0.id == target.id }) {
+                                    list[idx].isEnabled = enabled
+                                    store.updateLearningRedirectTargets(list)
+                                }
+                            }
+                        ))
+                        .labelsHidden()
+                        .tint(CinemaTheme.kodakGold)
+                    }
+                    .padding(9)
+                    .background(CinemaTheme.elevatedReel)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+
+                HStack(spacing: 8) {
+                    TextField("名稱（如 Forest）", text: $newRedirectName)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Scheme（如 forest://）", text: $newRedirectScheme)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("加入") {
+                        let cleanName = newRedirectName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cleanScheme = newRedirectScheme.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !cleanName.isEmpty, cleanScheme.contains("://") else { return }
+                        var list = store.state.learningRedirectTargets
+                        list.append(LearningRedirectTarget(name: cleanName, urlScheme: cleanScheme, isEnabled: true))
+                        store.updateLearningRedirectTargets(list)
+                        newRedirectName = ""
+                        newRedirectScheme = ""
+                        HapticAlarmEngine.shared.playSuccessPulse()
+                    }
+                    .font(CinemaTheme.mono(11, weight: .bold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(CinemaTheme.kodakGold)
+                    .foregroundStyle(CinemaTheme.cinemaObsidian)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
             }
         }

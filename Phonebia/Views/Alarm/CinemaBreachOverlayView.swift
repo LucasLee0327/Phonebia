@@ -12,6 +12,14 @@ public struct CinemaBreachOverlayView: View {
         var id: String { rawValue }
     }
 
+    private enum L3RedeemTab: String, CaseIterable, Identifiable {
+        case flashcards = "閃卡 3 題"
+        case phrase = "承諾句"
+        case study = "改去讀書"
+
+        var id: String { rawValue }
+    }
+
     private static let redemptionPhrases: [String] = [
         "我選擇把這一刻留給真正重要的作品",
         "放下這隻大拇指我才能拍完今天的鏡頭",
@@ -27,11 +35,13 @@ public struct CinemaBreachOverlayView: View {
     @State private var now = Date()
     @State private var showBreathing = false
     @State private var l2UnlockTab: L2UnlockTab = .grounding
+    @State private var l3RedeemTab: L3RedeemTab = .flashcards
     @State private var declaredIntent: String = ""
     @State private var typedRedemption: String = ""
     @State private var requiredPhrase: String = redemptionPhrases[0]
     @State private var l4LifelineRemaining: Int = 180
     @State private var l4SlideOffset: CGFloat = 0
+    @State private var showQRScanner: Bool = false
 
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
     @State private var lastSecondTick = Date()
@@ -97,6 +107,13 @@ public struct CinemaBreachOverlayView: View {
         .onAppear {
             requiredPhrase = Self.redemptionPhrases[session.takeNumber % Self.redemptionPhrases.count]
             lastSecondTick = Date()
+            let hasCards = store.state.flashcardDecks.contains { !$0.cards.isEmpty }
+            l3RedeemTab = hasCards ? .flashcards : .phrase
+        }
+        .sheet(isPresented: $showQRScanner) {
+            QRCodeScannerView(expectedPayload: store.state.qrKeyConfig.qrPayload) {
+                coordinator.redeemActiveBreach(outcome: .dismissed)
+            }
         }
         .onReceive(ticker) { tick in
             now = tick
@@ -453,47 +470,75 @@ public struct CinemaBreachOverlayView: View {
     }
 
     private var l3RedemptionControls: some View {
+        let hasCards = store.state.flashcardDecks.contains { !$0.cards.isEmpty }
         let matches = typedRedemption.trimmingCharacters(in: .whitespacesAndNewlines) == requiredPhrase
+
         return CelluloidCard(borderColor: CinemaTheme.safelightRed.opacity(0.6)) {
             VStack(alignment: .leading, spacing: 12) {
                 ReelSectionHeader("REDEEM", title: "贖回「NG 待補拍」封條", trailing: "L3")
 
-                Text("① 一字不差輸入導演承諾句以撕除今晚 NG 封條：")
-                    .font(.caption)
-                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
-
-                Text(requiredPhrase)
-                    .font(CinemaTheme.serif(15, weight: .bold))
-                    .foregroundStyle(CinemaTheme.kodakGold)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(CinemaTheme.elevatedReel)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-
-                TextField("輸入承諾句...", text: $typedRedemption)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-
-                Button {
-                    HapticAlarmEngine.shared.playSuccessPulse()
-                    coordinator.redeemActiveBreach(outcome: .dismissed)
-                } label: {
-                    Text("撕除 NG 封條並停止警報")
-                        .frame(maxWidth: .infinity)
+                Picker("贖回方式", selection: $l3RedeemTab) {
+                    ForEach(L3RedeemTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
+                    }
                 }
-                .buttonStyle(CinemaActionButtonStyle(
-                    fill: matches ? CinemaTheme.kodakGold : CinemaTheme.elevatedReel,
-                    foreground: matches ? CinemaTheme.cinemaObsidian : CinemaTheme.silverHalideSecondary
-                ))
-                .disabled(!matches)
+                .pickerStyle(.segmented)
 
-                Divider().overlay(CinemaTheme.hairline)
+                switch l3RedeemTab {
+                case .flashcards:
+                    if hasCards {
+                        FlashcardChallengeView(requiredCount: 3) {
+                            coordinator.redeemActiveBreach(outcome: .dismissed)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("尚未匯入任何閃卡牌組（可於「防線與工具 → 代價與導流」匯入 Anki / CSV / Markdown）。")
+                                .font(.caption)
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                            Button("改用承諾句贖回") {
+                                l3RedeemTab = .phrase
+                            }
+                            .font(CinemaTheme.mono(11, weight: .bold))
+                            .foregroundStyle(CinemaTheme.kodakGold)
+                        }
+                    }
 
-                Text("② 或立即導流去學習 App（Phase 3 將支援閃卡贖回）：")
-                    .font(.caption)
-                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                case .phrase:
+                    Text("一字不差輸入導演承諾句以撕除今晚 NG 封條：")
+                        .font(.caption)
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
-                studyRedirectRow(isRedemption: true)
+                    Text(requiredPhrase)
+                        .font(CinemaTheme.serif(15, weight: .bold))
+                        .foregroundStyle(CinemaTheme.kodakGold)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(CinemaTheme.elevatedReel)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                    TextField("輸入承諾句...", text: $typedRedemption)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+
+                    Button {
+                        HapticAlarmEngine.shared.playSuccessPulse()
+                        coordinator.redeemActiveBreach(outcome: .dismissed)
+                    } label: {
+                        Text("撕除 NG 封條並停止警報")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(CinemaActionButtonStyle(
+                        fill: matches ? CinemaTheme.kodakGold : CinemaTheme.elevatedReel,
+                        foreground: matches ? CinemaTheme.cinemaObsidian : CinemaTheme.silverHalideSecondary
+                    ))
+                    .disabled(!matches)
+
+                case .study:
+                    Text("跳轉至學習 App 專注停留滿 180 秒後返回，將自動撕除 NG 封條並核發雙倍充能：")
+                        .font(.caption)
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                    studyRedirectRow(isRedemption: true)
+                }
             }
         }
     }
@@ -504,7 +549,16 @@ public struct CinemaBreachOverlayView: View {
             VStack(alignment: .leading, spacing: 14) {
                 ReelSectionHeader("L4 LOCK", title: "最高鎖定：實體 QR 鑰匙 / 180 秒容錯")
 
-                Text("L4 實體 QR Code 相機掃碼將於 Phase 3 啟用；若你目前出門在外無法掃碼，請等待下方 180 秒冷靜容錯救生索倒數完成後向右滑動解除。")
+                Button {
+                    HapticAlarmEngine.shared.playHardwareClick()
+                    showQRScanner = true
+                } label: {
+                    Label("開啟相機掃描實體 QR Code 鑰匙", systemImage: "qrcode.viewfinder")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CinemaActionButtonStyle())
+
+                Text("若你目前出門在外無法掃碼，可等待下方 180 秒冷靜容錯救生索倒數完成後向右滑動解除。")
                     .font(.caption)
                     .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
@@ -560,29 +614,30 @@ public struct CinemaBreachOverlayView: View {
     }
 
     private func studyRedirectRow(isRedemption: Bool) -> some View {
-        let targets: [(name: String, scheme: String)] = [
-            ("Anki", "anki://"),
-            ("Notion", "notion://"),
-            ("GoodNotes", "goodnotes://")
-        ]
+        let enabledTargets = store.state.learningRedirectTargets.filter(\.isEnabled)
+        let targets = enabledTargets.isEmpty
+            ? Array(LearningRedirectTarget.defaultTargets.prefix(3))
+            : Array(enabledTargets.prefix(3))
+
         return HStack(spacing: 8) {
-            ForEach(targets, id: \.name) { target in
+            ForEach(targets) { target in
                 Button {
                     HapticAlarmEngine.shared.playSuccessPulse()
-                    if isRedemption {
-                        coordinator.redeemActiveBreach(outcome: .redirectedToStudy)
-                    } else {
-                        coordinator.dismissActiveBreach(outcome: .redirectedToStudy)
-                    }
-                    if let url = URL(string: target.scheme) {
+                    LearningRedirectService.shared.beginRedirect(
+                        to: target,
+                        fromL3Breach: isRedemption,
+                        store: store
+                    ) { url in
                         openURL(url)
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "book.fill")
+                        Image(systemName: target.symbolName)
                             .font(.caption2)
                         Text("改用 \(target.name)")
                             .font(CinemaTheme.mono(11, weight: .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
