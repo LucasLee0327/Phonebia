@@ -23,7 +23,7 @@ public struct EmergencySettingsSheet: View {
                     }
                     Text("點擊後免等待立刻放行並開啟目標 App；靠極短時效防止滑手機，到期立即恢復封鎖。")
                         .font(.caption)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
 
                 Section("一般長時通行・冷靜等待時間（全程無聲）") {
@@ -45,7 +45,7 @@ public struct EmergencySettingsSheet: View {
                     }
                     Text(config.frictionMode.summary)
                         .font(.caption)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
                     if config.frictionMode.requiresHold {
                         Stepper("長按確認秒數：\(config.holdDurationSeconds) 秒", value: $config.holdDurationSeconds, in: 3...20)
@@ -55,7 +55,7 @@ public struct EmergencySettingsSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("自訂承諾句")
                                 .font(.caption)
-                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
                             TextField("承諾句", text: $config.commitmentPhrase)
                         }
                     }
@@ -66,7 +66,7 @@ public struct EmergencySettingsSheet: View {
                     Toggle("離開 App 時自動收回剩餘通行時間", isOn: $config.autoRevokePassOnAppClose)
                     Text("開啟背景警報守衛後，通行時間一到會立刻打斷目標 App 的影音並於背景拉響警報，直到切回 Phonebia 關閉；搭配捷徑「App 已關閉」自動化與「專注模式」更可做到提早退出不誤響與時間到強制跳出。")
                         .font(.caption)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
 
                 Section("誠實配額與懲罰") {

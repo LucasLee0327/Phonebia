@@ -24,23 +24,23 @@ public struct AddWebsiteSheet: View {
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
                                         .font(.title3)
-                                        .foregroundStyle(IndustrialTheme.alertCrimson)
+                                        .foregroundStyle(CinemaTheme.safelightRed)
                                 }
                                 .buttonStyle(.plain)
 
                                 Image(systemName: "globe")
-                                    .foregroundStyle(IndustrialTheme.signalOrange)
+                                    .foregroundStyle(CinemaTheme.kodakGold)
                                     .frame(width: 28, height: 28)
-                                    .background(IndustrialTheme.elevatedSurface)
+                                    .background(CinemaTheme.elevatedReel)
                                     .clipShape(RoundedRectangle(cornerRadius: 7))
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(site.displayName)
-                                        .font(IndustrialTheme.display(15, weight: .bold))
-                                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                                        .font(CinemaTheme.body(15, weight: .semibold))
+                                        .foregroundStyle(CinemaTheme.ivoryInk)
                                     Text("\(site.domain) · \(site.alwaysBlock ? "24H 全天候封鎖" : "跟隨禁用排程")")
-                                        .font(IndustrialTheme.mono(10))
-                                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                                        .font(CinemaTheme.body(11))
+                                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                                 }
 
                                 Spacer()
@@ -53,7 +53,7 @@ public struct AddWebsiteSheet: View {
                                     }
                                 ))
                                 .labelsHidden()
-                                .tint(IndustrialTheme.signalOrange)
+                                .tint(CinemaTheme.kodakGold)
                             }
                         }
                     } header: {
@@ -68,7 +68,7 @@ public struct AddWebsiteSheet: View {
                         .keyboardType(.URL)
                     TextField("顯示名稱（選填，預設為網域）", text: $customName)
                     Toggle("24 小時全天候封鎖（不限排程時段）", isOn: $alwaysBlock)
-                        .tint(IndustrialTheme.signalOrange)
+                        .tint(CinemaTheme.kodakGold)
 
                     Button {
                         let normalized = BlockedWebsite.normalizeDomain(customDomain)
@@ -87,7 +87,7 @@ public struct AddWebsiteSheet: View {
                     } label: {
                         HStack {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundStyle(IndustrialTheme.safeEmerald)
+                                .foregroundStyle(CinemaTheme.patinaGreen)
                             Text("加入網站封鎖清單")
                         }
                     }
@@ -104,21 +104,21 @@ public struct AddWebsiteSheet: View {
                                 HStack(spacing: 12) {
                                     Image(systemName: "plus.circle.fill")
                                         .font(.title3)
-                                        .foregroundStyle(IndustrialTheme.safeEmerald)
+                                        .foregroundStyle(CinemaTheme.patinaGreen)
 
                                     Image(systemName: "safari.fill")
-                                        .foregroundStyle(IndustrialTheme.silentCyan)
+                                        .foregroundStyle(CinemaTheme.patinaGreen)
                                         .frame(width: 28, height: 28)
-                                        .background(IndustrialTheme.elevatedSurface)
+                                        .background(CinemaTheme.elevatedReel)
                                         .clipShape(RoundedRectangle(cornerRadius: 7))
 
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(preset.displayName)
-                                            .font(IndustrialTheme.display(15, weight: .bold))
-                                            .foregroundStyle(IndustrialTheme.inkPrimary)
+                                            .font(CinemaTheme.body(15, weight: .semibold))
+                                            .foregroundStyle(CinemaTheme.ivoryInk)
                                         Text("\(preset.category) · \(preset.domain)")
-                                            .font(IndustrialTheme.mono(10))
-                                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                                            .font(CinemaTheme.body(11))
+                                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                                     }
                                     Spacer()
                                 }
@@ -135,7 +135,8 @@ public struct AddWebsiteSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
-                        .font(IndustrialTheme.mono(13, weight: .bold))
+                        .font(CinemaTheme.body(14, weight: .semibold))
+                        .foregroundStyle(CinemaTheme.kodakGold)
                 }
             }
         }

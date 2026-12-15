@@ -147,4 +147,38 @@ public final class NotificationService {
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
+
+    public func scheduleNightlyDarkroomReminder(
+        enabled: Bool,
+        hasActivityToday: Bool,
+        alreadyDevelopedToday: Bool,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) {
+        let center = UNUserNotificationCenter.current()
+        let id = "phonebia.darkroom.nightly"
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+
+        guard enabled, hasActivityToday, !alreadyDevelopedToday else { return }
+
+        var comps = calendar.dateComponents([.year, .month, .day], from: now)
+        comps.hour = 21
+        comps.minute = 30
+        guard let fireDate = calendar.date(from: comps), fireDate > now else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "今晚暗房底片已就緒 🎞️"
+        content.body = "今天辛苦守住專注了，進「私人影展」顯影今晚的專屬驚喜海報吧。"
+        content.sound = .default
+
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    public func cancelNightlyDarkroomReminder() {
+        let center = UNUserNotificationCenter.current()
+        let id = "phonebia.darkroom.nightly"
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+    }
 }

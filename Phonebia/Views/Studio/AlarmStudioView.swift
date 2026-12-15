@@ -21,7 +21,6 @@ public struct AlarmStudioView: View {
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
 
     @State private var showExtremeWarning: Bool = false
-    @State private var pendingExtremeTheme: WarningTheme?
     @State private var pendingExtremeSound: AlarmSoundProfile?
     @State private var showExtremeSection: Bool = false
 
@@ -101,13 +100,10 @@ public struct AlarmStudioView: View {
         }
         .sheet(isPresented: $showExtremeWarning) {
             ExtremeModeWarningSheet {
-                if let theme = pendingExtremeTheme {
-                    updateSettings { $0.theme = theme }
-                }
+                updateSettings { $0.extremeRedWashEnabled = true }
                 if let sound = pendingExtremeSound {
                     updateSettings { $0.soundProfile = sound }
                 }
-                pendingExtremeTheme = nil
                 pendingExtremeSound = nil
                 showExtremeSection = true
             }
@@ -322,7 +318,7 @@ public struct AlarmStudioView: View {
     // MARK: - 2. Custom Backdrop (L2+ Social-Death Media Projector)
 
     private var customBackdropSection: some View {
-        let backdropEnabled = settings.theme == .customMedia
+        let backdropEnabled = settings.customBackdropEnabled
 
         return VStack(alignment: .leading, spacing: 12) {
             EditorialSectionHeader(
@@ -332,11 +328,16 @@ public struct AlarmStudioView: View {
             )
 
             Toggle("破戒畫面背景顯示自訂圖片／動態 GIF", isOn: Binding(
-                get: { settings.theme == .customMedia },
+                get: { settings.customBackdropEnabled },
                 set: { enabled in
                     HapticAlarmEngine.shared.playHardwareClick()
                     updateSettings {
-                        $0.theme = enabled ? .customMedia : .clinicalAudit
+                        $0.customBackdropEnabled = enabled
+                        if enabled && !$0.extremeRedWashEnabled {
+                            $0.theme = .customMedia
+                        } else if !enabled && $0.theme == .customMedia {
+                            $0.theme = $0.extremeRedWashEnabled ? .redAlert : .clinicalAudit
+                        }
                     }
                 }
             ))
@@ -400,7 +401,10 @@ public struct AlarmStudioView: View {
                         HapticAlarmEngine.shared.playHardwareClick()
                         updateSettings {
                             $0.customMediaShuffleEnabled = enabled
-                            $0.theme = .customMedia
+                            $0.customBackdropEnabled = true
+                            if !$0.extremeRedWashEnabled {
+                                $0.theme = .customMedia
+                            }
                             if enabled && $0.shuffledCustomMediaIDs.isEmpty {
                                 $0.shuffledCustomMediaIDs = Set(store.state.customMedia.map(\.id))
                             }
@@ -424,7 +428,7 @@ public struct AlarmStudioView: View {
                         Button("全選") {
                             updateSettings {
                                 $0.shuffledCustomMediaIDs = Set(store.state.customMedia.map(\.id))
-                                $0.theme = .customMedia
+                                $0.customBackdropEnabled = true
                             }
                         }
                         .font(CinemaTheme.body(12, weight: .semibold))
@@ -447,13 +451,13 @@ public struct AlarmStudioView: View {
                                 && settings.selectedCustomMediaID == item.id
                             let isInShufflePool = settings.customMediaShuffleEnabled
                                 && settings.shuffledCustomMediaIDs.contains(item.id)
-                            let isHighlighted = settings.theme == .customMedia && (isSelectedSingle || isInShufflePool)
+                            let isHighlighted = settings.customBackdropEnabled && (isSelectedSingle || isInShufflePool)
 
                             ZStack(alignment: .topTrailing) {
                                 Button {
                                     HapticAlarmEngine.shared.playHardwareClick()
                                     updateSettings {
-                                        $0.theme = .customMedia
+                                        $0.customBackdropEnabled = true
                                         if $0.customMediaShuffleEnabled {
                                             if $0.shuffledCustomMediaIDs.contains(item.id) {
                                                 $0.shuffledCustomMediaIDs.remove(item.id)
@@ -607,7 +611,6 @@ public struct AlarmStudioView: View {
                             .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
                         Button {
-                            pendingExtremeTheme = nil
                             pendingExtremeSound = nil
                             showExtremeWarning = true
                         } label: {
@@ -624,10 +627,17 @@ public struct AlarmStudioView: View {
                         }
                         .buttonStyle(.plain)
                     } else {
-                        Toggle("L2+ 強化暗房紅光警戒背景", isOn: Binding(
-                            get: { settings.theme == .redAlert },
+                        Toggle("L2+ 強化暗房紅光警戒背景（可與自訂圖片共存）", isOn: Binding(
+                            get: { settings.extremeRedWashEnabled },
                             set: { on in
-                                updateSettings { $0.theme = on ? .redAlert : .clinicalAudit }
+                                updateSettings {
+                                    $0.extremeRedWashEnabled = on
+                                    if on && !$0.customBackdropEnabled {
+                                        $0.theme = .redAlert
+                                    } else if !on && $0.theme == .redAlert {
+                                        $0.theme = $0.customBackdropEnabled ? .customMedia : .clinicalAudit
+                                    }
+                                }
                             }
                         ))
                         .font(CinemaTheme.body(13))
@@ -890,7 +900,7 @@ public struct AlarmStudioView: View {
 
             VStack(spacing: 12) {
                 Toggle("無視靜音鍵強制發聲（鬧鐘級通道）", isOn: binding(\.bypassSilentSwitch))
-                Toggle("觸發時自動調高系統媒體音量", isOn: binding(\.boostSystemVolume))
+                Toggle("嘗試調高系統媒體音量（依 iOS 版本支援）", isOn: binding(\.boostSystemVolume))
                 Toggle("關閉警報後自動還原原本音量", isOn: binding(\.restoreOriginalVolumeOnDismiss))
                 Toggle("CoreHaptics 觸覺提醒震動", isOn: binding(\.hapticsEnabled))
             }

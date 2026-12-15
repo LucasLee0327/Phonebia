@@ -25,23 +25,23 @@ public struct AddAppSheet: View {
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
                                         .font(.title3)
-                                        .foregroundStyle(IndustrialTheme.alertCrimson)
+                                        .foregroundStyle(CinemaTheme.safelightRed)
                                 }
                                 .buttonStyle(.plain)
 
                                 Image(systemName: app.symbolName)
-                                    .foregroundStyle(IndustrialTheme.color(fromHex: app.accentHex))
+                                    .foregroundStyle(CinemaTheme.color(fromHex: app.accentHex))
                                     .frame(width: 28, height: 28)
-                                    .background(IndustrialTheme.elevatedSurface)
+                                    .background(CinemaTheme.elevatedReel)
                                     .clipShape(RoundedRectangle(cornerRadius: 7))
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(app.name)
-                                        .font(IndustrialTheme.display(15, weight: .bold))
-                                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                                        .font(CinemaTheme.body(15, weight: .semibold))
+                                        .foregroundStyle(CinemaTheme.ivoryInk)
                                     Text(app.isEnabled ? "已加入封鎖 · \(app.strictness.displayName)" : "已加入清單（目前開關關閉）")
-                                        .font(IndustrialTheme.mono(10))
-                                        .foregroundStyle(app.isEnabled ? IndustrialTheme.safeEmerald : IndustrialTheme.inkSecondary)
+                                        .font(CinemaTheme.body(11))
+                                        .foregroundStyle(app.isEnabled ? CinemaTheme.patinaGreen : CinemaTheme.silverHalideSecondary)
                                 }
 
                                 Spacer()
@@ -54,7 +54,7 @@ public struct AddAppSheet: View {
                                     }
                                 ))
                                 .labelsHidden()
-                                .tint(IndustrialTheme.signalOrange)
+                                .tint(CinemaTheme.kodakGold)
                             }
                         }
                     } header: {
@@ -113,7 +113,7 @@ public struct AddAppSheet: View {
                     } label: {
                         HStack {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundStyle(IndustrialTheme.safeEmerald)
+                                .foregroundStyle(CinemaTheme.patinaGreen)
                             Text("加入自訂 App")
                         }
                     }
@@ -126,7 +126,8 @@ public struct AddAppSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
-                        .font(IndustrialTheme.mono(13, weight: .bold))
+                        .font(CinemaTheme.body(14, weight: .semibold))
+                        .foregroundStyle(CinemaTheme.kodakGold)
                 }
             }
             .task {
@@ -143,21 +144,21 @@ public struct AddAppSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: "plus.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(IndustrialTheme.safeEmerald)
+                    .foregroundStyle(CinemaTheme.patinaGreen)
 
                 Image(systemName: preset.symbolName)
-                    .foregroundStyle(IndustrialTheme.color(fromHex: preset.accentHex))
+                    .foregroundStyle(CinemaTheme.color(fromHex: preset.accentHex))
                     .frame(width: 28, height: 28)
-                    .background(IndustrialTheme.elevatedSurface)
+                    .background(CinemaTheme.elevatedReel)
                     .clipShape(RoundedRectangle(cornerRadius: 7))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(preset.name)
-                        .font(IndustrialTheme.display(15, weight: .bold))
-                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                        .font(CinemaTheme.body(15, weight: .semibold))
+                        .foregroundStyle(CinemaTheme.ivoryInk)
                     Text(preset.category)
-                        .font(IndustrialTheme.mono(10))
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .font(CinemaTheme.body(11))
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
 
                 Spacer()

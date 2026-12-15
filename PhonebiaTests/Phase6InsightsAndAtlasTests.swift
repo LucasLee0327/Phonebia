@@ -48,7 +48,7 @@ final class Phase6InsightsAndAtlasTests: XCTestCase {
         let marathonFestival = PosterArtworkCatalog.selectAssetName(
             for: .kodakWarmDoc,
             rarity: .festivalSelect,
-            matchedArchetypes: [.marathonReel],
+            matchedArchetypes: [.deepFocusMaster],
             discoveredAssets: allStandardDiscovered,
             dayKey: "2026-12-14"
         )

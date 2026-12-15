@@ -125,25 +125,6 @@ public struct DefenseStudioView: View {
             .font(CinemaTheme.body(14, weight: .regular))
             .foregroundStyle(CinemaTheme.ivoryInk)
             .tint(CinemaTheme.kodakGold)
-
-            HStack(spacing: 8) {
-                ForEach(1...4, id: \.self) { testLevel in
-                    Button("試拉 L\(testLevel)") {
-                        HapticAlarmEngine.shared.playHardwareClick()
-                        AlarmCoordinator.shared.triggerTestCinemaBreach(level: testLevel)
-                    }
-                    .font(CinemaTheme.eyebrow(11, weight: .bold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(CinemaTheme.celluloidSurface)
-                    .foregroundStyle(testLevel >= 3 ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(CinemaTheme.hairline, lineWidth: 0.6)
-                    )
-                }
-            }
         }
     }
 

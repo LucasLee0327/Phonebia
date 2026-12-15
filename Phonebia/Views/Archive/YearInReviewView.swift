@@ -321,7 +321,7 @@ public struct YearInReviewShareCardView: View {
 
     private var backdropAssetName: String {
         if let signature = summary.signaturePoster?.artworkAssetName,
-           UIImage(named: signature) != nil {
+           RemotePosterAtlasService.shared.loadUIImage(for: signature) != nil {
             return signature
         }
         return "poster_art_palme_gold"
@@ -340,7 +340,7 @@ public struct YearInReviewShareCardView: View {
                     endPoint: .bottom
                 )
 
-                if let img = UIImage(named: backdropAssetName) {
+                if let img = RemotePosterAtlasService.shared.loadUIImage(for: backdropAssetName) {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFill()

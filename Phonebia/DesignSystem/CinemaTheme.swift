@@ -406,3 +406,145 @@ public extension View {
         #endif
     }
 }
+
+// MARK: - Cinema Telemetry & Acoustic Components
+
+public struct StatusLED: View {
+    public let color: Color
+    public let pulsing: Bool
+    public var size: CGFloat = 8
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(color: Color, pulsing: Bool = true, size: CGFloat = 8) {
+        self.color = color
+        self.pulsing = pulsing
+        self.size = size
+    }
+
+    public var body: some View {
+        ZStack {
+            if pulsing && !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let wave = 0.5 + 0.5 * sin(t * (.pi / 1.1))
+                    let scale = 0.78 + 0.44 * wave
+                    let opacity = 0.62 - 0.44 * wave
+                    Circle()
+                        .fill(color.opacity(opacity))
+                        .frame(width: size * 2.1, height: size * 2.1)
+                        .scaleEffect(scale)
+                }
+            } else if pulsing {
+                Circle()
+                    .fill(color.opacity(0.30))
+                    .frame(width: size * 2.1, height: size * 2.1)
+            }
+            Circle()
+                .fill(color)
+                .frame(width: size, height: size)
+                .shadow(color: color.opacity(0.6), radius: 4)
+        }
+        .frame(width: size * 2.4, height: size * 2.4)
+    }
+}
+
+public struct OscilloscopeView: View {
+    public let level: Float
+    public let barCount: Int
+    public let color: Color
+    public let active: Bool
+
+    public init(
+        level: Float,
+        barCount: Int = 28,
+        color: Color = CinemaTheme.kodakGold,
+        active: Bool = true
+    ) {
+        self.level = level
+        self.barCount = barCount
+        self.color = color
+        self.active = active
+    }
+
+    public var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .center, spacing: 3) {
+                ForEach(0..<barCount, id: \.self) { idx in
+                    let normX = Double(idx) / Double(max(1, barCount - 1))
+                    let envelope = sin(normX * .pi)
+                    let wave = abs(sin(time * 9.0 + Double(idx) * 0.55)) * 0.55
+                        + abs(cos(time * 5.2 - Double(idx) * 0.3)) * 0.45
+                    let amp = active ? max(0.14, Double(level) * wave * (0.4 + 0.6 * envelope)) : 0.12
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(amp > 0.68 ? CinemaTheme.kodakGold : color)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: max(4, amp * 42))
+                }
+            }
+            .frame(height: 44)
+        }
+    }
+}
+
+public struct VernierDialView: View {
+    public let progress: Double
+    public let centerValue: String
+    public let centerCaption: String
+    public let accentColor: Color
+    public var size: CGFloat = 176
+
+    public init(
+        progress: Double,
+        centerValue: String,
+        centerCaption: String,
+        accentColor: Color = CinemaTheme.patinaGreen,
+        size: CGFloat = 176
+    ) {
+        self.progress = max(0.0, min(1.0, progress))
+        self.centerValue = centerValue
+        self.centerCaption = centerCaption
+        self.accentColor = accentColor
+        self.size = size
+    }
+
+    public var body: some View {
+        ZStack {
+            ForEach(0..<48, id: \.self) { index in
+                let isMajor = index % 4 == 0
+                Rectangle()
+                    .fill(Double(index) / 48.0 <= progress ? accentColor : CinemaTheme.hairline)
+                    .frame(width: isMajor ? 2.0 : 1.0, height: isMajor ? 10 : 5)
+                    .offset(y: -(size / 2) + 8)
+                    .rotationEffect(.degrees(Double(index) * (360.0 / 48.0)))
+            }
+
+            Circle()
+                .stroke(CinemaTheme.hairline, lineWidth: 4.5)
+                .frame(width: size - 34, height: size - 34)
+
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(
+                    accentColor,
+                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
+                )
+                .frame(width: size - 34, height: size - 34)
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 0.2), value: progress)
+
+            VStack(spacing: 4) {
+                Text(centerValue)
+                    .font(CinemaTheme.heroDisplay(34, weight: .regular))
+                    .foregroundStyle(CinemaTheme.ivoryInk)
+                    .contentTransition(.numericText())
+                Text(centerCaption)
+                    .font(CinemaTheme.eyebrow(10, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                    .tracking(1.2)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}

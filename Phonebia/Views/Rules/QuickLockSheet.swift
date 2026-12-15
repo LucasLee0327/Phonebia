@@ -12,12 +12,12 @@ public struct QuickLockSheet: View {
     public var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                HardwareCard {
+                CelluloidCard {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionHeaderTag("QUICK LOCK", title: "立即強制戒嚴")
+                        EditorialSectionHeader("QUICK LOCK", title: "立即強制戒嚴")
                         Text("啟動後，所有受控 App 將立刻進入最高警戒狀態，直到時間結束為止。")
                             .font(.subheadline)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     }
                 }
 
@@ -30,18 +30,18 @@ public struct QuickLockSheet: View {
                         } label: {
                             VStack(spacing: 4) {
                                 Text("\(mins)")
-                                    .font(IndustrialTheme.mono(22, weight: .bold))
+                                    .font(CinemaTheme.numeric(22, weight: .bold))
                                 Text("分鐘")
-                                    .font(IndustrialTheme.mono(11))
+                                    .font(CinemaTheme.numeric(11))
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(selected ? IndustrialTheme.signalOrange : IndustrialTheme.surface)
-                            .foregroundStyle(selected ? .white : IndustrialTheme.inkPrimary)
+                            .background(selected ? CinemaTheme.kodakGold : CinemaTheme.celluloidSurface)
+                            .foregroundStyle(selected ? CinemaTheme.cinemaObsidian : CinemaTheme.ivoryInk)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(IndustrialTheme.hairline, lineWidth: 1)
+                                    .strokeBorder(selected ? CinemaTheme.kodakGold.opacity(0.6) : CinemaTheme.hairline, lineWidth: 1)
                             )
                         }
                     }
@@ -57,10 +57,10 @@ public struct QuickLockSheet: View {
                     Text("立即鎖定 \(selectedMinutes) 分鐘")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.signalOrange))
+                .buttonStyle(CinemaActionButtonStyle(fill: CinemaTheme.kodakGold, foreground: CinemaTheme.cinemaObsidian))
             }
             .padding(16)
-            .background(IndustrialTheme.background.ignoresSafeArea())
+            .background(CinemaTheme.cinemaObsidian.ignoresSafeArea())
             .navigationTitle("即時專注鎖定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

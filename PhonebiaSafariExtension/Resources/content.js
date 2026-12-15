@@ -129,15 +129,15 @@
         .wrap {
           box-sizing: border-box;
           width: 100%; height: 100%;
-          background: #0D0E11; color: #F5F6F8;
+          background: #0B0B0A; color: #F2ECE1;
           font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
           display: flex; align-items: center; justify-content: center;
           padding: 24px;
         }
         .card {
           width: 100%; max-width: 400px;
-          background: #17191E;
-          border: 1px solid rgba(36, 209, 134, 0.55);
+          background: #151412;
+          border: 1px solid rgba(104, 166, 145, 0.55);
           border-radius: 18px;
           padding: 24px;
           text-align: center;
@@ -145,15 +145,15 @@
         .tag {
           display: inline-block;
           font-size: 11px; font-weight: 700; letter-spacing: 1.2px;
-          color: #24D186; background: rgba(36, 209, 134, 0.14);
+          color: #68A691; background: rgba(104, 166, 145, 0.14);
           padding: 4px 10px; border-radius: 999px; margin-bottom: 14px;
         }
         h1 { font-size: 22px; margin: 0 0 10px; line-height: 1.35; }
-        p { font-size: 14px; color: #A1A6B3; margin: 0 0 20px; line-height: 1.5; }
+        p { font-size: 14px; color: #9B958C; margin: 0 0 20px; line-height: 1.5; }
         .btn {
           display: block; width: 100%; box-sizing: border-box;
           padding: 14px 18px; border-radius: 12px;
-          background: #24D186; color: #0D0E11;
+          background: #D9A74A; color: #0B0B0A;
           font-weight: 800; font-size: 15px; text-decoration: none;
         }
       </style>
@@ -187,8 +187,8 @@
         .wrap {
           box-sizing: border-box;
           width: 100%; height: 100%;
-          background: radial-gradient(circle at top, rgba(255,59,29,0.28), #0D0E11 65%);
-          color: #F5F6F8;
+          background: radial-gradient(circle at top, rgba(224, 69, 56, 0.28), #0B0B0A 65%);
+          color: #F2ECE1;
           font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
           display: flex; flex-direction: column; justify-content: space-between;
           padding: 44px 22px 34px;
@@ -197,16 +197,16 @@
         .top {
           display: flex; justify-content: space-between; align-items: center;
           font-family: ui-monospace, SFMono-Regular, monospace;
-          font-size: 12px; font-weight: 700; color: #FF3B1D;
+          font-size: 12px; font-weight: 700; color: #E04538;
         }
         .mid {
           text-align: center; max-width: 420px; margin: auto;
         }
         .pill {
           display: inline-block;
-          background: rgba(255, 59, 29, 0.16);
-          border: 1px solid rgba(255, 59, 29, 0.45);
-          color: #FF6B4A;
+          background: rgba(224, 69, 56, 0.16);
+          border: 1px solid rgba(224, 69, 56, 0.45);
+          color: #E04538;
           padding: 6px 12px; border-radius: 999px;
           font-size: 12px; font-weight: 700; margin-bottom: 18px;
         }
@@ -214,11 +214,11 @@
           font-size: 22px; line-height: 1.45; margin: 0 0 14px; font-weight: 900;
         }
         .sub {
-          font-size: 14px; color: #A1A6B3; line-height: 1.55; margin: 0 0 18px;
+          font-size: 14px; color: #9B958C; line-height: 1.55; margin: 0 0 18px;
         }
         .rule {
           font-family: ui-monospace, SFMono-Regular, monospace;
-          font-size: 12px; color: #FFB020;
+          font-size: 12px; color: #D9A74A;
         }
         .actions {
           width: 100%; max-width: 420px; margin: 16px auto 0;
@@ -226,16 +226,16 @@
         }
         .btn-primary {
           display: block; text-align: center; text-decoration: none;
-          background: #FF3B1D; color: #FFFFFF;
+          background: #E04538; color: #F2ECE1;
           font-weight: 800; font-size: 15px;
           padding: 15px 18px; border-radius: 12px;
         }
         .btn-secondary {
           display: block; text-align: center; text-decoration: none;
-          background: #1C1F26; color: #00D2FF;
+          background: #1F1D1A; color: #68A691;
           font-weight: 700; font-size: 13px;
           padding: 12px 16px; border-radius: 12px;
-          border: 1px solid rgba(0, 210, 255, 0.3);
+          border: 1px solid rgba(104, 166, 145, 0.35);
         }
       </style>
       <div class="wrap">

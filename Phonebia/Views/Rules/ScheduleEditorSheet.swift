@@ -39,11 +39,12 @@ public struct ScheduleEditorSheet: View {
                     let preview = builtRulePreview()
                     HStack {
                         Text(preview.isOvernight ? "跨午夜區間" : "當日區間")
-                            .font(IndustrialTheme.mono(11, weight: .bold))
-                            .foregroundStyle(IndustrialTheme.signalOrange)
+                            .font(CinemaTheme.numeric(11, weight: .bold))
+                            .foregroundStyle(CinemaTheme.kodakGold)
                         Spacer()
                         Text(preview.formattedTimeRange)
-                            .font(IndustrialTheme.mono(12, weight: .semibold))
+                            .font(CinemaTheme.numeric(12, weight: .semibold))
+                            .foregroundStyle(CinemaTheme.ivoryInk)
                     }
                 }
 
@@ -59,11 +60,11 @@ public struct ScheduleEditorSheet: View {
                                 }
                             } label: {
                                 Text(day.shortLabel)
-                                    .font(IndustrialTheme.mono(13, weight: .bold))
+                                    .font(CinemaTheme.numeric(13, weight: .bold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
-                                    .background(selected ? IndustrialTheme.signalOrange : IndustrialTheme.elevatedSurface)
-                                    .foregroundStyle(selected ? .white : IndustrialTheme.inkPrimary)
+                                    .background(selected ? CinemaTheme.kodakGold : CinemaTheme.elevatedReel)
+                                    .foregroundStyle(selected ? CinemaTheme.cinemaObsidian : CinemaTheme.ivoryInk)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                             .buttonStyle(.plain)
@@ -93,11 +94,11 @@ public struct ScheduleEditorSheet: View {
                             } label: {
                                 HStack {
                                     Text(app.name)
-                                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                                        .foregroundStyle(CinemaTheme.ivoryInk)
                                     Spacer()
                                     if assignedAppIDs.contains(app.id) {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(IndustrialTheme.signalOrange)
+                                            .foregroundStyle(CinemaTheme.kodakGold)
                                     }
                                 }
                             }

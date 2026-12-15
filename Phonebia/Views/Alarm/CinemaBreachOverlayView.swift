@@ -136,9 +136,9 @@ public struct CinemaBreachOverlayView: View {
         ZStack {
             CinemaTheme.cinemaObsidian.ignoresSafeArea()
 
-            // Ambient darkroom safelight wash on L3+ or unlocked redAlert theme
-            if level >= 3 || (settings.theme == .redAlert && settings.extremeModeUnlocked && level >= 2) {
-                let washOpacity = (settings.theme == .redAlert && settings.extremeModeUnlocked) ? 0.28 : 0.18
+            // Ambient darkroom safelight wash on L3+ or unlocked extreme red wash
+            if level >= 3 || (settings.extremeRedWashEnabled && settings.extremeModeUnlocked && level >= 2) {
+                let washOpacity = (settings.extremeRedWashEnabled && settings.extremeModeUnlocked) ? 0.28 : 0.18
                 RadialGradient(
                     colors: [CinemaTheme.safelightRed.opacity(washOpacity), Color.clear],
                     center: .top,
@@ -148,7 +148,7 @@ public struct CinemaBreachOverlayView: View {
                 .ignoresSafeArea()
             }
 
-            if settings.theme == .customMedia, let media = resolveCustomMedia() {
+            if settings.customBackdropEnabled, let media = resolveCustomMedia() {
                 AnimatedMediaView(item: media, contentMode: .scaleAspectFill)
                     .ignoresSafeArea()
                     .opacity(settings.customMediaOpacity)
@@ -319,8 +319,16 @@ public struct CinemaBreachOverlayView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(headlineText)
                     .font(CinemaTheme.editorialSerif(23, weight: .bold))
-                    .foregroundStyle(level >= 3 ? CinemaTheme.ivoryInk : CinemaTheme.ivoryInk)
+                    .foregroundStyle(CinemaTheme.ivoryInk)
                     .lineSpacing(4)
+
+                if level >= 3 && !session.warningHeadline.isEmpty {
+                    Text("「\(session.warningHeadline)」")
+                        .font(CinemaTheme.editorialSerif(15, weight: .medium))
+                        .foregroundStyle(CinemaTheme.kodakGold)
+                        .lineSpacing(3)
+                        .padding(.vertical, 2)
+                }
 
                 Text("規則：\(session.ruleTitle) · 今日清醒佔比 \(soberPct)% · 目標 \(session.app.name)")
                     .font(CinemaTheme.body(12, weight: .regular))

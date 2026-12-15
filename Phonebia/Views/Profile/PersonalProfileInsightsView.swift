@@ -69,7 +69,7 @@ public struct PersonalProfileInsightsView: View {
         let yearSummary = BehaviorAnalyticsEngine.buildYearInReview(in: store.state, at: now)
         let streak = RuleEngine.currentStreakDays(in: store.state, at: now)
         let discovered = store.state.cinemaArchive.discoveredArtworks.count
-        let totalArt = PosterArtworkCatalog.allEntries.count
+        let totalArt = RemotePosterAtlasService.shared.mergedCatalogEntries.count
 
         return VStack(alignment: .leading, spacing: 14) {
             EditorialSectionHeader(

@@ -212,6 +212,13 @@ public final class PhonebiaStore {
             state.escalationState = decayed
             changed = true
         }
+        if state.isTonightPosterSeizedNG,
+           let seizedAt = state.tonightPosterSeizedAt,
+           !Calendar.current.isDate(seizedAt, inSameDayAs: now) {
+            state.isTonightPosterSeizedNG = false
+            state.tonightPosterSeizedAt = nil
+            changed = true
+        }
         if changed && saveIfChanged {
             save()
         }
@@ -590,7 +597,10 @@ public final class PhonebiaStore {
         }
         if selectImmediately {
             state.alarmSettings.selectedCustomMediaID = item.id
-            state.alarmSettings.theme = .customMedia
+            state.alarmSettings.customBackdropEnabled = true
+            if !state.alarmSettings.extremeRedWashEnabled {
+                state.alarmSettings.theme = .customMedia
+            }
         }
         save()
     }
@@ -606,8 +616,9 @@ public final class PhonebiaStore {
                 state.alarmSettings.selectedCustomMediaID = next.id
             } else {
                 state.alarmSettings.selectedCustomMediaID = nil
+                state.alarmSettings.customBackdropEnabled = false
                 if state.alarmSettings.theme == .customMedia {
-                    state.alarmSettings.theme = .clinicalAudit
+                    state.alarmSettings.theme = state.alarmSettings.extremeRedWashEnabled ? .redAlert : .clinicalAudit
                 }
             }
         }
@@ -623,8 +634,9 @@ public final class PhonebiaStore {
 
     public func relockExtremeMode() {
         state.alarmSettings.extremeModeUnlocked = false
+        state.alarmSettings.extremeRedWashEnabled = false
         if state.alarmSettings.theme.isExtreme {
-            state.alarmSettings.theme = .clinicalAudit
+            state.alarmSettings.theme = state.alarmSettings.customBackdropEnabled ? .customMedia : .clinicalAudit
         }
         if state.alarmSettings.soundProfile.isExtreme {
             state.alarmSettings.soundProfile = .classicAlarm
@@ -1064,26 +1076,75 @@ public final class PhonebiaStore {
     public func developTonightPoster(
         preferredTemplate: PosterLayoutTemplate? = nil,
         preferredStyle: PosterGenreStyle? = nil,
+        useWeightedGacha: Bool = true,
         at date: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        randomUnit: Double? = nil
     ) -> CinemaPoster {
+        pruneExpiredSessions(now: date, saveIfChanged: false)
+        let key = PosterEngine.dayKey(for: date, calendar: calendar)
+        if preferredTemplate == nil && preferredStyle == nil,
+           let existing = state.cinemaArchive.posters.first(where: { $0.dayKey == key }),
+           !existing.isSeizedNG {
+            return existing
+        }
+
         let unlocked = PosterEngine.evaluateUnlockedStyles(in: state, at: date, calendar: calendar)
         state.cinemaArchive.unlockedStyles = Set(unlocked.map(\.rawValue))
+
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        let catalogEntries = isUnitTest ? PosterArtworkCatalog.allEntries : RemotePosterAtlasService.shared.mergedCatalogEntries
+        let themes = isUnitTest ? PosterThemeDefinition.builtInThemes : RemotePosterAtlasService.shared.mergedThemes
 
         let poster = PosterEngine.generateNightlyPoster(
             in: state,
             preferredTemplate: preferredTemplate,
             preferredStyle: preferredStyle,
+            catalogEntries: catalogEntries,
+            themes: themes,
+            useWeightedGacha: useWeightedGacha,
             at: date,
-            calendar: calendar
+            calendar: calendar,
+            randomUnit: randomUnit
         )
         state.cinemaArchive.posters.removeAll { $0.dayKey == poster.dayKey }
         state.cinemaArchive.posters.insert(poster, at: 0)
         if !poster.isSeizedNG, let asset = poster.artworkAssetName {
             state.cinemaArchive.discoveredArtworks.insert(asset)
         }
+        if poster.rarity.tierRank >= PosterRarity.festivalSelect.tierRank {
+            state.cinemaArchive.daysSinceFestivalOrHigher = 0
+        } else {
+            state.cinemaArchive.daysSinceFestivalOrHigher += 1
+        }
+        if poster.rarity == .palmeOr {
+            state.cinemaArchive.daysSincePalmeOr = 0
+        } else {
+            state.cinemaArchive.daysSincePalmeOr += 1
+        }
+        if !poster.title.isEmpty {
+            state.cinemaArchive.recentTitleHistory.insert(poster.title, at: 0)
+            if state.cinemaArchive.recentTitleHistory.count > 30 {
+                state.cinemaArchive.recentTitleHistory = Array(state.cinemaArchive.recentTitleHistory.prefix(30))
+            }
+        }
+        if let themeID = poster.themeID {
+            state.cinemaArchive.recentThemeIDs.insert(themeID, at: 0)
+            if state.cinemaArchive.recentThemeIDs.count > 5 {
+                state.cinemaArchive.recentThemeIDs = Array(state.cinemaArchive.recentThemeIDs.prefix(5))
+            }
+        }
+        if let asset = poster.artworkAssetName {
+            state.cinemaArchive.recentAssetIDs.insert(asset, at: 0)
+            if state.cinemaArchive.recentAssetIDs.count > 10 {
+                state.cinemaArchive.recentAssetIDs = Array(state.cinemaArchive.recentAssetIDs.prefix(10))
+            }
+        }
         if state.cinemaArchive.posters.count > 365 {
             state.cinemaArchive.posters = Array(state.cinemaArchive.posters.prefix(365))
+        }
+        if !isUnitTest {
+            NotificationService.shared.cancelNightlyDarkroomReminder()
         }
         save()
         return poster

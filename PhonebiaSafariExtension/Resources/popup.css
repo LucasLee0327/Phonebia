@@ -6,8 +6,8 @@ body {
   margin: 0;
   padding: 14px;
   width: 330px;
-  background: #0D0E11;
-  color: #F5F6F8;
+  background: #0B0B0A;
+  color: #F2ECE1;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
 }
 
@@ -22,7 +22,7 @@ body {
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-size: 10px;
   font-weight: 700;
-  color: #FF3B1D;
+  color: #D9A74A;
   letter-spacing: 0.8px;
 }
 
@@ -33,18 +33,18 @@ h1 {
 
 .open-app {
   text-decoration: none;
-  background: #1C1F26;
-  color: #F5F6F8;
+  background: #1F1D1A;
+  color: #F2ECE1;
   font-size: 11px;
   font-weight: 700;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid #2A2E38;
+  border: 1px solid rgba(242, 236, 225, 0.14);
 }
 
 .card {
-  background: #17191E;
-  border: 1px solid #262A34;
+  background: #151412;
+  border: 1px solid rgba(242, 236, 225, 0.12);
   border-radius: 12px;
   padding: 11px;
   margin-bottom: 10px;
@@ -54,7 +54,7 @@ h1 {
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-size: 10px;
   font-weight: 700;
-  color: #9AA0AE;
+  color: #9B958C;
   margin-bottom: 7px;
 }
 
@@ -79,17 +79,17 @@ h1 {
 
 input[type="text"] {
   flex: 1;
-  background: #0D0E11;
-  color: #F5F6F8;
-  border: 1px solid #2F3440;
+  background: #0B0B0A;
+  color: #F2ECE1;
+  border: 1px solid rgba(242, 236, 225, 0.16);
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 12px;
 }
 
 .btn-accent {
-  background: #FF3B1D;
-  color: #FFFFFF;
+  background: #D9A74A;
+  color: #0B0B0A;
   border: none;
   border-radius: 8px;
   padding: 8px 11px;
@@ -99,14 +99,14 @@ input[type="text"] {
 }
 
 .btn-accent:disabled {
-  background: #2C313C;
-  color: #828896;
+  background: #1F1D1A;
+  color: #9B958C;
   cursor: default;
 }
 
 .meta {
   font-size: 10px;
-  color: #7E8492;
+  color: #9B958C;
 }
 
 .list {
@@ -121,7 +121,7 @@ input[type="text"] {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #1E2128;
+  background: #1F1D1A;
   padding: 8px 10px;
   border-radius: 9px;
 }
@@ -141,7 +141,7 @@ input[type="text"] {
 
 .site-sub {
   font-size: 10px;
-  color: #9AA0AE;
+  color: #9B958C;
 }
 
 .pill-btn {
@@ -154,13 +154,13 @@ input[type="text"] {
 }
 
 .pill-24h {
-  background: #D92B2B;
-  color: #fff;
+  background: #E04538;
+  color: #F2ECE1;
 }
 
 .pill-sched {
-  background: #2D313B;
-  color: #D0D4DF;
+  background: #272420;
+  color: #F2ECE1;
 }
 
 .toggle-btn {
@@ -173,19 +173,19 @@ input[type="text"] {
 }
 
 .toggle-on {
-  background: #24D186;
-  color: #0D0E11;
+  background: #68A691;
+  color: #0B0B0A;
 }
 
 .toggle-off {
-  background: #2D313B;
-  color: #9AA0AE;
+  background: #272420;
+  color: #9B958C;
 }
 
 .del-btn {
   border: none;
   background: transparent;
-  color: #828896;
+  color: #9B958C;
   font-size: 13px;
   cursor: pointer;
   padding: 2px 4px;
@@ -193,6 +193,6 @@ input[type="text"] {
 
 .empty {
   font-size: 12px;
-  color: #828896;
+  color: #9B958C;
   line-height: 1.45;
 }

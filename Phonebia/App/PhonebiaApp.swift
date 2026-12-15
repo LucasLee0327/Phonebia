@@ -50,6 +50,7 @@ public struct PhonebiaApp: App {
                         coordinator.handleSceneDidBecomeActive()
                         LearningRedirectService.shared.evaluateReturnOnActive(store: store)
                         consumePendingWidgetControlCommandIfPresent()
+                        syncNightlyDarkroomReminder()
                     case .background:
                         coordinator.handleSceneDidEnterBackground()
                     default:
@@ -69,8 +70,25 @@ public struct PhonebiaApp: App {
                     NotificationService.shared.scheduleSideStoreResignReminder(
                         expirationDate: signatureInfo.expirationDate
                     )
+                    syncNightlyDarkroomReminder()
+                    await RemotePosterAtlasService.shared.refreshManifestIfNeeded()
                 }
         }
+    }
+
+    @MainActor
+    private func syncNightlyDarkroomReminder() {
+        let now = Date()
+        let key = PosterEngine.dayKey(for: now)
+        let developedToday = store.state.cinemaArchive.posters.contains { $0.dayKey == key && !$0.isSeizedNG }
+        let hasActivity = RuleEngine.todayFocusSessionCount(in: store.state, at: now) > 0
+            || RuleEngine.todayBlockedCount(in: store.state, at: now) > 0
+        NotificationService.shared.scheduleNightlyDarkroomReminder(
+            enabled: store.state.alarmSettings.nightlyDarkroomReminderEnabled,
+            hasActivityToday: hasActivity,
+            alreadyDevelopedToday: developedToday,
+            now: now
+        )
     }
 
     @MainActor

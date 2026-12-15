@@ -15,52 +15,53 @@ public struct VoiceRecorderSheet: View {
     public var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                HardwareCard {
+                CelluloidCard {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionHeaderTag("RECORDER", title: "App 內錄製專屬提醒語音")
+                        EditorialSectionHeader("RECORDER", title: "App 內錄製專屬提醒語音")
                         Text("你可以錄一段「罵自己」或給未來自己的清醒提醒，錄音檔案僅儲存於手機本機。")
                             .font(.caption)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
                         TextField("錄音名稱（例如：別再滑了！）", text: $title)
                             .textFieldStyle(.roundedBorder)
                     }
                 }
 
-                HardwareCard(borderColor: recorder.isRecording ? IndustrialTheme.signalOrange.opacity(0.6) : IndustrialTheme.hairline) {
+                CelluloidCard(borderColor: recorder.isRecording ? CinemaTheme.safelightRed.opacity(0.7) : CinemaTheme.hairline) {
                     VStack(spacing: 16) {
                         HStack {
-                            StatusLED(color: recorder.isRecording ? IndustrialTheme.signalOrange : IndustrialTheme.inkSecondary, pulsing: recorder.isRecording)
+                            StatusLED(color: recorder.isRecording ? CinemaTheme.safelightRed : CinemaTheme.silverHalideSecondary, pulsing: recorder.isRecording)
                             Text(recorder.isRecording ? "RECORDING LIVE" : "READY")
-                                .font(IndustrialTheme.mono(11, weight: .bold))
-                                .foregroundStyle(recorder.isRecording ? IndustrialTheme.signalOrange : IndustrialTheme.inkSecondary)
+                                .font(CinemaTheme.numeric(11, weight: .bold))
+                                .foregroundStyle(recorder.isRecording ? CinemaTheme.safelightRed : CinemaTheme.silverHalideSecondary)
                             Spacer()
                             Text(formatDuration(recorder.elapsedSeconds))
-                                .font(IndustrialTheme.mono(20, weight: .bold))
-                                .foregroundStyle(IndustrialTheme.inkPrimary)
+                                .font(CinemaTheme.numeric(20, weight: .bold))
+                                .foregroundStyle(CinemaTheme.ivoryInk)
                         }
 
                         OscilloscopeView(
                             level: recorder.inputLevel,
                             barCount: 28,
-                            color: IndustrialTheme.signalOrange,
+                            color: CinemaTheme.kodakGold,
                             active: recorder.isRecording
                         )
                         .padding(.horizontal, 8)
                         .padding(.vertical, 8)
-                        .background(IndustrialTheme.elevatedSurface)
+                        .background(CinemaTheme.elevatedReel)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
 
                         if recorder.permissionDenied {
                             VStack(spacing: 8) {
                                 Text("尚未取得麥克風權限，請至系統設定開啟。")
                                     .font(.caption)
-                                    .foregroundStyle(IndustrialTheme.alertCrimson)
+                                    .foregroundStyle(CinemaTheme.safelightRed)
                                 if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
                                     Button("前往 iOS 設定開啟麥克風") {
                                         openURL(settingsURL)
                                     }
-                                    .font(IndustrialTheme.mono(12, weight: .bold))
+                                    .font(CinemaTheme.numeric(12, weight: .bold))
+                                    .foregroundStyle(CinemaTheme.kodakGold)
                                 }
                             }
                         }
@@ -68,7 +69,7 @@ public struct VoiceRecorderSheet: View {
                         if let err = recorder.errorMessage {
                             Text(err)
                                 .font(.caption)
-                                .foregroundStyle(IndustrialTheme.alertCrimson)
+                                .foregroundStyle(CinemaTheme.safelightRed)
                         }
                     }
                 }
@@ -90,7 +91,7 @@ public struct VoiceRecorderSheet: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.safeEmerald, foreground: .black))
+                    .buttonStyle(CinemaActionButtonStyle(fill: CinemaTheme.patinaGreen, foreground: CinemaTheme.cinemaObsidian))
                 } else {
                     Button {
                         HapticAlarmEngine.shared.playHardwareClick()
@@ -104,11 +105,11 @@ public struct VoiceRecorderSheet: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.signalOrange))
+                    .buttonStyle(CinemaActionButtonStyle(fill: CinemaTheme.kodakGold, foreground: CinemaTheme.cinemaObsidian))
                 }
             }
             .padding(16)
-            .background(IndustrialTheme.background.ignoresSafeArea())
+            .background(CinemaTheme.cinemaObsidian.ignoresSafeArea())
             .navigationTitle("錄製提醒語音")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

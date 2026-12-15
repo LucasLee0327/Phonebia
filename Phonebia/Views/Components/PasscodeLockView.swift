@@ -13,52 +13,51 @@ public struct SettingsLockedOverlayView: View {
 
     public var body: some View {
         ZStack {
-            IndustrialTheme.background.ignoresSafeArea()
+            CinemaTheme.cinemaObsidian.ignoresSafeArea()
 
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
                     ZStack {
                         Circle()
-                            .fill(IndustrialTheme.signalOrange.opacity(0.14))
+                            .fill(CinemaTheme.kodakGold.opacity(0.14))
                             .frame(width: 72, height: 72)
                         Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundStyle(IndustrialTheme.signalOrange)
+                            .font(.system(size: 32, weight: .semibold))
+                            .foregroundStyle(CinemaTheme.kodakGold)
                     }
 
                     Text("SETTINGS LOCKED · \(sectionTitle)")
-                        .font(IndustrialTheme.mono(11, weight: .bold))
-                        .foregroundStyle(IndustrialTheme.signalOrange)
-                        .tracking(1.0)
+                        .font(CinemaTheme.eyebrow(10, weight: .bold))
+                        .foregroundStyle(CinemaTheme.kodakGold)
+                        .tracking(1.3)
 
                     Text("輸入設定保護密碼以編輯")
-                        .font(IndustrialTheme.display(20, weight: .bold))
-                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                        .font(CinemaTheme.editorialSerif(20, weight: .bold))
+                        .foregroundStyle(CinemaTheme.ivoryInk)
 
                     Text("此密碼可防止衝動時自行調低音量、關閉規則或撤換提醒音效。")
-                        .font(.caption)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .font(CinemaTheme.body(12))
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                 }
 
-                // PIN Dots
                 HStack(spacing: 14) {
                     ForEach(0..<4, id: \.self) { idx in
                         Circle()
                             .fill(idx < enteredPIN.count
-                                  ? (wrongAttempt ? IndustrialTheme.alertCrimson : IndustrialTheme.signalOrange)
-                                  : IndustrialTheme.elevatedSurface)
+                                  ? (wrongAttempt ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
+                                  : CinemaTheme.elevatedReel)
                             .frame(width: 16, height: 16)
                             .overlay(
                                 Circle()
-                                    .strokeBorder(IndustrialTheme.hairline, lineWidth: 1)
+                                    .strokeBorder(CinemaTheme.hairline, lineWidth: 0.8)
                             )
                     }
                     if enteredPIN.count > 4 {
                         ForEach(4..<enteredPIN.count, id: \.self) { _ in
                             Circle()
-                                .fill(wrongAttempt ? IndustrialTheme.alertCrimson : IndustrialTheme.signalOrange)
+                                .fill(wrongAttempt ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
                                 .frame(width: 16, height: 16)
                         }
                     }
@@ -67,11 +66,10 @@ public struct SettingsLockedOverlayView: View {
 
                 if wrongAttempt {
                     Text("密碼錯誤，請再試一次")
-                        .font(IndustrialTheme.mono(12, weight: .bold))
-                        .foregroundStyle(IndustrialTheme.alertCrimson)
+                        .font(CinemaTheme.body(12, weight: .semibold))
+                        .foregroundStyle(CinemaTheme.safelightRed)
                 }
 
-                // Numeric Keypad
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(76), spacing: 14), count: 3), spacing: 14) {
                     ForEach(1...9, id: \.self) { digit in
                         keypadButton(label: "\(digit)") {
@@ -99,7 +97,7 @@ public struct SettingsLockedOverlayView: View {
                 Button("解鎖設定") {
                     attemptUnlock()
                 }
-                .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.signalOrange))
+                .buttonStyle(CinemaActionButtonStyle())
                 .frame(width: 240)
                 .disabled(enteredPIN.count < 4)
             }
@@ -119,17 +117,17 @@ public struct SettingsLockedOverlayView: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(isUtility ? IndustrialTheme.elevatedSurface : IndustrialTheme.surface)
+                    .fill(isUtility ? CinemaTheme.elevatedReel : CinemaTheme.celluloidSurface)
                     .frame(width: 68, height: 68)
-                    .overlay(Circle().strokeBorder(IndustrialTheme.hairline, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(CinemaTheme.hairline, lineWidth: 0.8))
                 if let label {
                     Text(label)
-                        .font(isUtility ? IndustrialTheme.mono(13, weight: .bold) : IndustrialTheme.mono(24, weight: .bold))
-                        .foregroundStyle(isUtility ? IndustrialTheme.inkSecondary : IndustrialTheme.inkPrimary)
+                        .font(isUtility ? CinemaTheme.body(13, weight: .semibold) : CinemaTheme.numeric(24, weight: .semibold))
+                        .foregroundStyle(isUtility ? CinemaTheme.silverHalideSecondary : CinemaTheme.ivoryInk)
                 } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.title3)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
             }
         }
@@ -185,13 +183,13 @@ public struct PasscodeSetupSheet: View {
                     Section("目前已啟用設定保護密碼") {
                         Text("當你切離 App 或手動點右上角鎖頭後，必須輸入密碼才能修改規則、音效或圖片。")
                             .font(.caption)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
                         Button("立即重新鎖定設定頁面") {
                             store.relockSettings()
                             dismiss()
                         }
-                        .foregroundStyle(IndustrialTheme.cautionAmber)
+                        .foregroundStyle(CinemaTheme.kodakGold)
                     }
 
                     Section("解除密碼鎖定") {
@@ -200,7 +198,7 @@ public struct PasscodeSetupSheet: View {
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.caption)
-                                .foregroundStyle(IndustrialTheme.alertCrimson)
+                                .foregroundStyle(CinemaTheme.safelightRed)
                         }
                         Button("確認移除設定密碼", role: .destructive) {
                             if store.disableSettingsPasscode(with: currentPINToDisable) {
@@ -223,14 +221,14 @@ public struct PasscodeSetupSheet: View {
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.caption)
-                                .foregroundStyle(IndustrialTheme.alertCrimson)
+                                .foregroundStyle(CinemaTheme.safelightRed)
                         }
                     }
 
                     Section("注意事項") {
                         Text("請務必記住密碼，或交由可信任的朋友保管。為了防範自己繞開戒除機制，App 內沒有忘記密碼的後門（忘記只能重裝 App）。")
                             .font(.caption)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
                         Button("啟用設定密碼鎖") {
                             let p1 = firstPIN.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -247,7 +245,7 @@ public struct PasscodeSetupSheet: View {
                             HapticAlarmEngine.shared.playSuccessPulse()
                             dismiss()
                         }
-                        .foregroundStyle(IndustrialTheme.signalOrange)
+                        .foregroundStyle(CinemaTheme.kodakGold)
                     }
                 }
             }

@@ -1,95 +1,82 @@
-# Phonebia · 手機恐懼症
+# Phonebia — Cinema Darkroom & Focus Guardian (iOS)
 
-### 打破大拇指的無意識反射，把滑手機的衝動瞬間打斷
+> **把克制手機成癮的過程，拍成一部值得珍藏的每日膠捲電影。**
 
-我們打開 Facebook、Instagram 或短影音時，多半不是真的有急事，而是一種**大拇指的肌肉記憶（Thumb Autopilot）**。  
-系統內建的「螢幕使用時間」之所以總是失效，是因為冷冰冰的「忽略限制」按鈕只需要 0.3 秒就能反射性點掉——大腦完全沒有意識到自己在做什麼。
-
-**Phonebia** 是一款專為 iPhone 打造的行為介入與專注防線 App。當你在自己設定的禁區時間點開成癮 App，Phonebia 會立刻接管螢幕、發出明確且無法忽視的聲響與觸覺提醒，直到你**有意識地確認關閉**為止——讓大腦從無意識的多巴胺巡航中瞬間清醒。
+Phonebia 是一款結合 **iOS Screen Time (FamilyControls / ManagedSettings / DeviceActivity)**、**AlarmKit (iOS 26)**、**Safari Web Extension** 與 **Cinema Darkroom（暗房盲盒海報收藏系統）** 的專注防線 App。
 
 ---
 
-## 為什麼選擇 Phonebia？
+## 核心架構與功能亮點（Phase 7 / Cinema Darkroom Gacha Edition）
 
-| 傳統限時工具 | Phonebia |
-|---|---|
-| 只有一成不變的灰色彈窗，0.3 秒就習慣性按掉 | **高辨識度視覺 + 聲學 + 觸覺三維度打斷** |
-| 嚴格工具在圖書館／公共場合誤響超社死，急用時卡死 | **極速短時通行（1～3 分鐘秒開）＋ 全程無聲緊急通道** |
-| 單調警示音容易引起驚嚇焦慮或聽久免疫 | **去創傷化安全預設 ＋ 自己錄音隨機輪播 ＋ 5 大科學／吐槽語錄庫** |
-| 無法自訂圖片、語氣或防自己偷改 | **支援上傳圖片／動態 GIF ＋ 防篡改設定密碼鎖** |
+### 1. 片場首頁 Studio（`CinemaStudioHomeView`）
+- **人生膠捲進度盤（Reel of Life）**：即時呈現當日 `Shot 1...N` 開拍專注狀態、累積曝光分鐘與防線運作狀態。
+- **即刻開拍計時與自訂影片配樂**：支援 15–120 分鐘深度對焦、Live Activity 鎖屏即時動態島卡片與小工具顯示。
+- **暗房提示**：21:30 尚未沖洗今晚海報時，推播溫和的「暗房洗片提醒」；若曾開啟自訂學習跳轉並成功回防，計入等價曝光時間。
 
----
+### 2. L0–L4 分級防線（`DefenseStudioView` & `CinemaBreachOverlayView`）
+- **L0 / L1（15–60 秒猶豫期）**：優雅過場提醒與認知喚醒。
+- **L2（2 分鐘破戒）**：顯示自選學習抽認卡（MedNote / Anki / RemNote / Notion 等外部或本機多來源匯入），將衝動導流至學習，完成導流後可額外獲得 **等價曝光 +15 分鐘** 與雙倍贖回加成。
+- **L3（10 分鐘超時）**：顯示自訂大字報警示（`warningHeadline`）、實時音壓視覺化與專屬配音提醒，可選開啟獨立的 **自訂媒體背景** 與 **極限全紅警戒濾鏡**（兩者互不衝突、可同時疊加）。
+- **L4（選擇性終極警戒）**：AlarmKit / AVAudioEngine + Haptics 強警報，搭配 `CalmAftermathView` 冷靜餘韻收尾頁，引導關閉分心 App 或申請無聲緊急通行（`EmergencyPassView`）。
+- **NG 扣押與跨夜重置**：當日超時違規會扣押當晚海報（`NG` 狀態），隔日午夜 `00:00` 後自動解除封條（`isTonightPosterCurrentlySeized`），避免過去違規卡死新一天的暗房洗片。
 
-## 六大核心體驗
+### 3. 暗房盲盒洗片系統（`FestivalGalleryView` & `PosterCanvasView`）
+- **廢除手動挑選，擁抱每日 1-of-1 盲盒驚喜**：移除過去容易「一天內洗到重複感、提前劇透排版」的手動風格／版型選單。每天在未洗片前僅顯示「暗房顯影盤（Sealed Darkroom Tray）」與依今日專注即時試算的 **四階稀有度機率條**，洗出即鎖定當日 **唯一海報（1-of-1 Print）**。
+- **五大攝影美學主題（Situational + Random Pool）**：
+  1. **Dawn Study (`dawn_study`)** — 晨光與書房・柯達暖金紀實
+  2. **Midnight Neon (`midnight_neon`)** — 凌晨守夜人・冷青電影霓虹
+  3. **Nordic Silence (`nordic_silence`)** — 北歐詩意霧嵐・極簡灰藍
+  4. **Nouvelle Vague (`nouvelle_vague`)** — 左岸新浪潮・銀鹽高反差黑白
+  5. **Cosmic Mythos (`cosmic_mythos`)** — 星際底片神話・Imax 特展光影
+- **四階稀有度與保底機制（`ED. I` – `ED. IV`）**：
+  - `ED. I Archive 35mm`（35mm 典藏）：經典素雅全幅無框攝影明信片（Criterion / Anamorphic）。
+  - `ED. II Silver Print`（銀鹽手洗）：解鎖藝廊白框 / 智慧直書側欄（>7 字或含 ASCII 自動轉優雅橫排）。
+  - `ED. III Festival Select`（影展競賽）：解鎖雙桂冠金印、暗房壓紋票根排版與 **Metal 局部燙金反光**。
+  - `ED. IV Palme d'Or`（金棕櫚特映）：70mm 鎮館孤本專屬流動金箔 Shader、流水編號與封蠟認證，並隨連續未中獎天數觸發保底加權。
+- **詩意非重複片名引擎**：依主題 × 原畫意境 × 今日專注戰果雙層組合 600+ 語意標題與 30 天去重歷史。
+- **遠端 500+ 海報圖庫 CDN（`LucasLee0327/Phonebia-posters`）**：
+  - 內建 15 張離線原畫確保零網路環境仍可洗片。
+  - App 啟動及暗房手動同步時，透過 `RemotePosterAtlasService` 自公開倉庫拉取最新 `manifest.json` 與漸進式原畫並快取於本機，目前已完成 **Season 1（27 張去重 AI 原創原畫）** 並建有 **500 張擴充 Prompt 矩陣** 持續更新。
+- **年度片單回顧（Year in Review）**：於每年 12 月自動呈現年度回顧入口卡片，平時保持畫廊視覺純淨。
 
-### 1. 去創傷化安全預設 × 可選「極端高壓模式」
-- **溫和清醒不驚嚇**：預設採用高對比的「自我審問 (`Clinical Audit`)」畫面與「經典雙鈴機械鬧鐘」，搭配 **2 秒音量漸強**與 **0.8 秒手滑緩衝窗**，徹底避開類似國家級警報的刺耳頻率與心理創傷反應。
-- **可選極端警戒閘門**：如果你需要更強烈的視覺與聲學衝擊，App 內仍保留 `RED ALERT` 核廠紅黑警示畫面與雙音警笛，但預設上鎖——必須先閱讀風險提示並通過雙重確認才會解鎖。
-
-### 2. 錄一段「罵自己」的語音輪播 × 圖片與動態 GIF 背景
-- **App 內建錄音機 & 音檔匯入**：直接對著手機錄下給未來自己的吐槽語音，或匯入 MP3／M4A 音樂與梗音效。
-- **隨機輪播＋自然停頓**：可開啟「隨機輪播（Shuffle）」並設定每遍播放之間的停頓（0.8s / 1.2s / 2.0s），每次破戒抽出不同語音，防止大腦聽同一句久了免疫。
-- **自訂圖片與動態 GIF**：從相簿或檔案上傳目標照片、座右銘或迷因動圖，觸發時滿版呈現。
-
-### 3. 五大預設詞庫（含真實腦科學研究）＋ 自訂語錄
-觸發攔截畫面時，從你勾選的分類中隨機抽取提醒金句：
-- **警告**：「警告：立刻關閉！」
-- **冷靜提醒**：「非開放時段，請先放下手機」
-- **質問／激將**：「你真的要繼續滑手機嗎？」「不努力被別人超越也沒關係嗎？」
-- **科學研究**：引用 Gloria Mark（每次分心需 23 分鐘 15 秒恢復專注）、Ward 2017 *Brain Drain*、Hunt 2018 社群減量實驗與 Chang 2015 *PNAS* 睡眠研究。
-- **嘲笑**：「Bro 真的急了 🤣🤣🤣」
-- 另可自由新增任意數量的**自訂語錄**。
-
-### 4. 急用 1 秒直開：「極速短時通行」＋「全程無聲緊急通道」
-- **⚡ 極速短時通行（免等待、超短時效）**：真的在 5 秒內急需打開（例如結帳、收雙重驗證碼、回急訊）時，點一下即可無聲秒開，預設 **2 分鐘**（可調 1～3 分鐘），時間一到自動恢復封鎖——急事處理完畢，但根本不夠你坐著滑 Reels。可搭配 iOS「捷徑」做到桌面一鍵 1 秒直開。
-- **🛡️ 一般長時緊急通道**：需要 3 / 5 / 10 分鐘較長時間處理事務時，可走冷靜倒數＋長按確認／輸入承諾句門檻；全程 **ZERO AUDIO 零音效**，在任何場合申請都不尷尬。
-
-### 5. 跨午夜禁用排程 × 雙層防作弊鎖定
-- 支援多個時段排程（如深夜戒嚴 `23:30 – 次日 07:00`）、指定星期、以及一鍵啟動的 **Quick Lock 即時強制鎖定**。
-- **Lock-in 規則鎖定**：鎖定期間內無法關閉或刪除排程。
-- **設定保護密碼鎖（PIN Lock）**：可設定 4～6 位數密碼（SHA-256 本機雜湊），離開 App 後自動上鎖，防止衝動時自行調低音量、撤換音效或解除規則。
-
-### 6. 行為洞察與誠實帳本
-- 內建 `Swift Charts` **近 7 日防禦趨勢圖**與 **24 小時手癢破戒熱力圖**，幫你一眼看出自己最常破防的危險時段。
-- 每一次緊急通行都會記錄在 **誠實帳本** 中，搭配連續守戒天數與挽回時間估算，建立長期正回饋。
+### 4. 個人行為洞察與 Safari 防線
+- **個人洞察頁（`PersonalProfileInsightsView`）**：顯示高風險觸發時段熱圖、衝動導流漏斗、誠實飄移分析、專注生理時鐘（Chronotype）與學習紅利統計，圖鑑進度即時對齊雲端總收錄數。
+- **Safari 瀏覽器防線（`PhonebiaSafariExtension`）**：在手機 Safari 攔截自訂分心網域，完整對齊 `CinemaTheme` 黑曜石與柯達金視覺語彙，支援一鍵跳回 Phonebia 警報頁或申請緊急通行。
 
 ---
 
-## 隱私與技術原則
+## 專案結構
 
-- **100% 離線本機運行**：所有錄音、圖片、GIF、密碼雜湊與使用紀錄皆僅存於你的 iPhone 本機，**絕不上傳任何伺服器**。
-- **零廣告、零追蹤、零訂閱**：純原生 iOS 18+ SwiftUI + CoreHaptics + AVFoundation 打造，沒有任何第三方套件。
-- **突破靜音開關**：支援以鬧鐘級音訊通道播放提醒，並可設定關閉後自動還原原本系統音量、以及配戴耳機時自動套用 55% 安全音量上限。
+```text
+Phonebia/
+├── App/                  # AppRouter（4 Tabs）、PhonebiaApp 生命週期與深層連結
+├── DesignSystem/         # CinemaTheme（Obsidian / Kodak Gold / Safelight Red）與共用元件
+├── Models/               # AlarmSettings、BreachModels、CinemaArchiveModels、FlashcardModels...
+├── Services/             # PhonebiaStore、PosterEngine、RemotePosterAtlasService、BehaviorAnalyticsEngine、NotificationService...
+├── Shaders/              # FilmBurn.metal（片焚轉場與金棕櫚 goldFoilShimmer Shader）
+├── Views/
+│   ├── Studio/           # CinemaStudioHomeView、AlarmStudioView、VoiceRecorderSheet
+│   ├── Defense/          # DefenseStudioView（防線規則、Safari、學習 App 導流設定）
+│   ├── Alarm/            # CinemaBreachOverlayView、CalmAftermathView、EmergencyPassView...
+│   ├── Archive/          # FestivalGalleryView、PosterCanvasView、PosterDetailView、YearInReviewView
+│   ├── Profile/          # PersonalProfileInsightsView、CinemaSettingsSheet
+│   └── Rules/            # QuickLockSheet、ScheduleEditorSheet、AddAppSheet、AddWebsiteSheet
+├── PhonebiaWidgets/      # 桌面小工具與 Live Activity 動態島卡片
+├── PhonebiaSafariExtension/ # iOS Safari 網頁封鎖擴充套件與 Popup
+├── PhonebiaTests/        # Phase 2–7 單元測試套件
+└── project.yml           # XcodeGen 專案設定檔（iOS 18.0+, Swift 5）
+```
 
 ---
 
-## 附錄：零成本安裝與自動更新教學（免 Mac、免 $99 開發者帳號）
+## 開發、測試與建置（CI / Xcode）
 
-### 第一步：用 SideStore 自訂源一鍵安裝與更新（告別每週找網路與手動下載 IPA）
-1. **首次安裝**：在 Windows 電腦依照 [SideStore 官方安裝步驟](https://docs.sidestore.io/docs/installation/prerequisites) 將免費開源的 SideStore 裝到你的 iPhone（僅首次安裝需要接 USB 線），並開啟 iPhone「設定 > 隱私權與安全性 > 開發者模式」。
-2. **訂閱自動更新源 (`apps.json`)**：
-   - 若本專案設為 **Public**，打開 SideStore → **Sources** → 右上角 **`+`**，貼上：
-     `https://raw.githubusercontent.com/LucasLee0327/Phonebia/main/apps.json`
-   - 若本專案保持 **Private**（推薦建立一個只放編譯產物的公開倉庫 `LucasLee0327/Phonebia-releases`，並在 `Phonebia` Settings → Secrets 加入具該公開倉庫寫入權限的 `RELEASES_REPO_TOKEN`），則在 SideStore 貼上：
-     `https://raw.githubusercontent.com/LucasLee0327/Phonebia-releases/main/apps.json`
-3. **未來改版免下載 IPA**：每次我們 push 新版到 `main`，GitHub Actions 會自動編譯測試、打包 `Phonebia-unsigned.ipa` 並更新 `apps.json`；你只要在 SideStore 點「**更新**」即可保留所有錄音、GIF、排程與密碼直接覆蓋安裝（若詢問是否保留 App Extensions，請選 **「保留（Keep App Extensions）」**）。
-4. **7 天全自動背景續簽免維護**：在 iPhone「捷徑」App →「自動化」新增「每天凌晨 03:00」（可設僅在連接家中 Wi-Fi 或充電時）→ 依序加入「連線 `LocalDevVPN`」→「SideStore 的 `Refresh All Apps`」，憑證會全自動續簽不過期。
+本專案使用 **XcodeGen** 管理 `.xcodeproj`，並透過 **GitHub Actions (`macos-latest` / Xcode 26)** 自動執行編譯與單元測試：
 
-### 第二步：全機只需 1 條「iOS 通用捷徑自動化」（約 60 秒）
-不用再幫每個 App 重複建規則！打開 Phonebia 右上角 **「捷徑精靈」**，全機只需要建這 **1 條** 通用自動化：
-1. 打開 iPhone 內建 **「捷徑」** App → 底部 **「自動化」** → **`+`** → **「App」**。
-2. 在 App 清單中一次勾選所有想受控的 App（如 **Facebook、Instagram、Threads、YouTube、LINE、Messenger**…）→ 勾選 **「已開啟」** → 務必選 **「立即執行」** → 下一步。
-3. **「新增空白自動化」** → 加入 **「取得目前的 App」**（iOS 18.2+ 內建）。
-4. 加入 **「檢查 Phonebia 是否應攔截 App」** → 將 **「目前開啟的 App 名稱」** 設為上一步的 **「目前的 App」**。
-5. 加入 **「如果 (If)」**：`如果 [檢查結果] 為 是` → 加入 **「啟動 Phonebia 警報攔截畫面」**（參數留空即可）；「否則」留空。
-   *(之後直接在 Phonebia 內開關任何 App 或排程就會立刻生效，無須再回捷徑設定！)*
+```bash
+xcodegen generate
+xcodebuild test -project Phonebia.xcodeproj -scheme PhonebiaTests -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+```
 
-### 第三步：通話自動放行 × 通行證嚴格到期執行
-- **所有通話 App 不誤攔**：透過系統 CallKit 與語音通話路由偵測，任何通話 App（電話、FaceTime、LINE、Messenger、WhatsApp、Discord 等）在來電響鈴或通話中都會自動放行，不會打斷電話（請維持 LINE「設定 → 通話 → 整合 iPhone 通話功能」開啟）。
-- **通行證時間一到絕不放水**：
-  - 預設開啟 **「背景到期警報守衛」**：通行期間 Phonebia 於背景靜默待命，倒數歸零的瞬間立刻打斷目標 App 的影音並拉響警報，直到你切回 Phonebia 關閉。
-  - 可於 Phonebia「捷徑精靈」依需求加建兩條強化自動化：**「App 已關閉 → 通知 Phonebia 已離開受控 App」**（提早退出不誤響），以及 **「專注模式連動 → 取得 Phonebia 通行證到期時間」**（時間一到物理強制拉回 Phonebia）。
-
-### 第四步：啟用特定網站封鎖（Safari 延伸功能）
-1. 前往 iPhone **「設定」→「App」→「Safari」→「延伸功能」** → 開啟 **「Phonebia 網站防線」** 並設為允許 **「所有網站」**。
-2. 在 Phonebia「規則」分頁新增想封鎖的網域（例如 `youtube.com`、`threads.net`），點擊 **「同步規則到 Safari 延伸功能」** 即可生效（也可在 Safari 網址列拼圖選單即時增減網站）。
+- **遠端海報圖庫倉庫**：[LucasLee0327/Phonebia-posters](https://github.com/LucasLee0327/Phonebia-posters)
+- **隱私聲明**：所有 Screen Time、錄音、自訂背景與使用紀錄皆僅儲存於使用者裝置本機及私人 App Group 容器，不上傳任何個人行為資料。

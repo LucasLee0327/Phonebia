@@ -24,10 +24,17 @@ public struct FestivalGalleryView: View {
 
     @State private var store = PhonebiaStore.shared
     @State private var router = AppRouter.shared
+    @State private var atlas = RemotePosterAtlasService.shared
+
     @State private var selectedPoster: CinemaPoster?
     @State private var inspectedEntry: PosterArtworkEntry?
     @State private var rarityFilter: AtlasRarityFilter = .all
+    @State private var selectedThemeFilter: String = "all"
     @State private var now = Date()
+
+    @State private var isDevelopingAnimation: Bool = false
+    @State private var revealProgress: Double = 1.0
+    @State private var showNewDiscoveryFlash: Bool = false
 
     public init() {}
 
@@ -35,17 +42,19 @@ public struct FestivalGalleryView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    featuredTonightHero
-                    EditorialRule()
-                    yearInReviewBannerCard
+                    darkroomHeroSection
+
+                    if Calendar.current.component(.month, from: now) == 12 {
+                        EditorialRule()
+                        yearInReviewBannerCard
+                    }
+
                     EditorialRule()
                     posterAtlasSection
                     EditorialRule()
                     posterGallerySection
                     EditorialRule()
                     dailyDailiesSection
-                    EditorialRule()
-                    unlockedStylesSection
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
@@ -73,12 +82,14 @@ public struct FestivalGalleryView: View {
             .sheet(item: $inspectedEntry) { entry in
                 PosterArtworkInspectSheet(
                     entry: entry,
-                    isDiscovered: discoveredSet.contains(entry.assetName)
+                    isDiscovered: discoveredSet.contains(entry.assetName),
+                    themes: atlas.mergedThemes
                 )
             }
-            .onAppear {
+            .task {
                 now = Date()
-                _ = store.refreshUnlockedPosterStyles(at: now)
+                store.pruneExpiredSessions(now: now, saveIfChanged: true)
+                await atlas.refreshManifestIfNeeded()
             }
         }
     }
@@ -92,61 +103,84 @@ public struct FestivalGalleryView: View {
         return store.state.cinemaArchive.discoveredArtworks.union(fromPosters)
     }
 
-    // MARK: - 1. Tonight's Featured Poster
+    // MARK: - 1. Sealed Darkroom Tray -> Developed Tonight Poster
 
-    private var featuredTonightHero: some View {
+    @ViewBuilder
+    private var darkroomHeroSection: some View {
         let todayKey = PosterEngine.dayKey(for: now)
-        let previewPoster = store.state.cinemaArchive.posters.first { $0.dayKey == todayKey }
-            ?? store.state.cinemaArchive.posters.first
-            ?? PosterEngine.generateNightlyPoster(in: store.state, at: now)
-        let focusMinutes = RuleEngine.todayFocusMinutes(in: store.state, at: now)
+        let todayPoster = store.state.cinemaArchive.posters.first { $0.dayKey == todayKey }
+        let isSeized = store.state.isTonightPosterCurrentlySeized(at: now)
+
+        if let todayPoster, !isSeized {
+            developedHeroView(todayPoster)
+        } else {
+            sealedDarkroomTrayView(isSeizedNG: isSeized)
+        }
+    }
+
+    private func developedHeroView(_ poster: CinemaPoster) -> some View {
+        let rarityColor = CinemaTheme.color(fromHex: poster.rarity.accentHex)
 
         return VStack(alignment: .leading, spacing: 14) {
             EditorialSectionHeader(
-                "TONIGHT FEATURE",
-                title: "今日映演海報",
-                trailing: "\(previewPoster.rarity.editionCode) · \(previewPoster.rarity.displayName)"
+                "TONIGHT PREMIERE",
+                title: "今日已顯影孤本",
+                trailing: "\(poster.rarity.editionCode) · \(poster.rarity.displayName)"
             )
 
-            Button {
-                HapticAlarmEngine.shared.playHardwareClick()
-                let developed = store.developTonightPoster(at: now)
-                selectedPoster = developed
-            } label: {
-                PosterCanvasView(poster: previewPoster, mode: .detailPreview)
-                    .frame(maxWidth: 268)
-                    .shadow(color: Color.black.opacity(0.6), radius: 20, y: 10)
-                    .frame(maxWidth: .infinity)
+            ZStack(alignment: .top) {
+                Button {
+                    HapticAlarmEngine.shared.playHardwareClick()
+                    selectedPoster = poster
+                } label: {
+                    PosterCanvasView(poster: poster, mode: .detailPreview)
+                        .frame(maxWidth: 268)
+                        .opacity(revealProgress)
+                        .saturation(0.4 + 0.6 * revealProgress)
+                        .shadow(color: Color.black.opacity(0.6), radius: 20, y: 10)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+
+                if showNewDiscoveryFlash && (poster.isNewDiscovery ?? false) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                        Text("NEW DISCOVERY · 首次收錄新底片")
+                    }
+                    .font(CinemaTheme.eyebrow(10, weight: .bold))
+                    .foregroundStyle(CinemaTheme.cinemaObsidian)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(CinemaTheme.kodakGold)
+                    .clipShape(Capsule())
+                    .shadow(color: .black.opacity(0.45), radius: 10)
+                    .padding(.top, 12)
+                    .transition(.scale.combined(with: .opacity))
+                }
             }
-            .buttonStyle(.plain)
 
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(previewPoster.title)
+                    Text(poster.title)
                         .font(CinemaTheme.editorialSerif(18, weight: .bold))
                         .foregroundStyle(CinemaTheme.ivoryInk)
-                    Text(
-                        store.state.isTonightPosterSeizedNG
-                        ? "因 L3 破戒蓋上 NG 封條，完成贖回後永久顯影。"
-                        : "今日累積 \(focusMinutes) 分鐘深度片場時間"
-                    )
-                    .font(CinemaTheme.body(12))
-                    .foregroundStyle(store.state.isTonightPosterSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.silverHalideSecondary)
+                    Text(poster.drawOriginSummary ?? "抽自【\(poster.resolvedThemeDefinition.displayName)】")
+                        .font(CinemaTheme.body(12))
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
 
                 Spacer()
 
                 Button {
-                    HapticAlarmEngine.shared.playSuccessPulse()
-                    let poster = store.developTonightPoster(at: now)
+                    HapticAlarmEngine.shared.playHardwareClick()
                     selectedPoster = poster
                 } label: {
-                    Text("顯影 / 切換")
+                    Text("鑑賞 / 匯出")
                         .font(CinemaTheme.body(13, weight: .semibold))
                         .foregroundStyle(CinemaTheme.cinemaObsidian)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
-                        .background(CinemaTheme.kodakGold)
+                        .background(rarityColor)
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -155,10 +189,189 @@ public struct FestivalGalleryView: View {
         }
     }
 
-    // MARK: - 2. Year in Review Banner
+    private func sealedDarkroomTrayView(isSeizedNG: Bool) -> some View {
+        let perf = PosterEngine.evaluatePerformanceSnapshot(in: store.state, at: now)
+        let odds = PosterEngine.rarityOdds(
+            equivalentMinutes: perf.equivalentMinutes,
+            streakDays: perf.streakDays,
+            daysSinceFestivalOrHigher: store.state.cinemaArchive.daysSinceFestivalOrHigher,
+            daysSincePalmeOr: store.state.cinemaArchive.daysSincePalmeOr,
+            redeemedComebackToday: perf.redeemedComebackToday
+        )
+
+        return VStack(alignment: .leading, spacing: 14) {
+            EditorialSectionHeader(
+                isSeizedNG ? "DARKROOM LOCKED" : "DARKROOM TRAY · SEALED",
+                title: isSeizedNG ? "暗房因 L3 破戒扣押中" : "今晚暗房待顯影",
+                trailing: "\(perf.equivalentMinutes)m 等價曝光"
+            )
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                CinemaTheme.safelightRed.opacity(isDevelopingAnimation ? 0.42 : 0.18),
+                                CinemaTheme.celluloidSurface,
+                                CinemaTheme.cinemaObsidian
+                            ],
+                            center: .top,
+                            startRadius: 10,
+                            endRadius: 340
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(
+                                (isSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.kodakGold).opacity(0.42),
+                                lineWidth: 0.9
+                            )
+                    )
+
+                VStack(spacing: 14) {
+                    SprocketRailView()
+
+                    Spacer(minLength: 6)
+
+                    ZStack {
+                        Circle()
+                            .strokeBorder(
+                                (isSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.kodakGold).opacity(0.45),
+                                lineWidth: 1.2
+                            )
+                            .frame(width: 68, height: 68)
+                        Image(systemName: isSeizedNG ? "lock.fill" : (isDevelopingAnimation ? "sparkles" : "film"))
+                            .font(.system(size: 26))
+                            .foregroundStyle(isSeizedNG ? CinemaTheme.safelightRed : CinemaTheme.kodakGold)
+                    }
+
+                    VStack(spacing: 5) {
+                        Text(isSeizedNG ? "NG 待補拍狀態" : (isDevelopingAnimation ? "正在暗房顯影今晚孤本..." : "今日底片尚未開箱"))
+                            .font(CinemaTheme.editorialSerif(20, weight: .bold))
+                            .foregroundStyle(CinemaTheme.ivoryInk)
+
+                        if isSeizedNG {
+                            Text("完成一次 L3 閃卡／承諾句／180 秒學習導流贖回後，即可解鎖暗房並獲得逆轉抽獎加成。")
+                                .font(CinemaTheme.body(12))
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 12)
+                        } else {
+                            let bonusM = perf.doubleBonusCountToday * 15
+                            let deflectM = min(15, perf.blockedCount * 3)
+                            Text("片場 \(perf.focusMinutes)m ＋ 導流 +\(bonusM)m ＋ 擊退 +\(deflectM)m ＝ \(perf.equivalentMinutes)m")
+                                .font(CinemaTheme.body(12))
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                        }
+                    }
+
+                    // Live 4-tier probability chips
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(odds.bracketName)
+                                .font(CinemaTheme.eyebrow(9, weight: .bold))
+                                .foregroundStyle(CinemaTheme.kodakGold)
+                            Spacer()
+                            if odds.pityTriggered {
+                                Text("保底必出 ED. III+")
+                                    .font(CinemaTheme.eyebrow(9, weight: .bold))
+                                    .foregroundStyle(CinemaTheme.patinaGreen)
+                            }
+                        }
+
+                        HStack(spacing: 6) {
+                            oddsChip(rarity: .standard, pct: odds.percentage(for: .standard))
+                            oddsChip(rarity: .silverPrint, pct: odds.percentage(for: .silverPrint))
+                            oddsChip(rarity: .festivalSelect, pct: odds.percentage(for: .festivalSelect))
+                            oddsChip(rarity: .palmeOr, pct: odds.percentage(for: .palmeOr))
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CinemaTheme.hairline, lineWidth: 0.6))
+
+                    Spacer(minLength: 4)
+
+                    SprocketRailView()
+                }
+                .padding(14)
+            }
+            .frame(maxWidth: 300)
+            .frame(maxWidth: .infinity)
+
+            Button {
+                developInDarkroom()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: isSeizedNG ? "lock.slash" : "camera.aperture")
+                    Text(isSeizedNG ? "請先完成 L3 贖回再顯影" : (isDevelopingAnimation ? "暗房顯影中..." : "進入暗房，顯影今晚驚喜海報"))
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(CinemaActionButtonStyle(
+                fill: isSeizedNG ? CinemaTheme.celluloidSurface : CinemaTheme.kodakGold,
+                foreground: isSeizedNG ? CinemaTheme.silverHalideSecondary : CinemaTheme.cinemaObsidian
+            ))
+            .disabled(isSeizedNG || isDevelopingAnimation)
+        }
+    }
+
+    private func oddsChip(rarity: PosterRarity, pct: Double) -> some View {
+        let color = CinemaTheme.color(fromHex: rarity.accentHex)
+        return VStack(spacing: 2) {
+            Text(rarity.editionCode)
+                .font(CinemaTheme.eyebrow(8, weight: .bold))
+                .foregroundStyle(color)
+            Text(String(format: "%.0f%%", pct))
+                .font(CinemaTheme.numeric(11, weight: .bold))
+                .foregroundStyle(CinemaTheme.ivoryInk)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 5)
+        .background(CinemaTheme.celluloidSurface.opacity(0.8))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func developInDarkroom() {
+        guard !isDevelopingAnimation else { return }
+        HapticAlarmEngine.shared.playHardwareClick()
+        isDevelopingAnimation = true
+
+        Task {
+            await atlas.refreshManifestIfNeeded()
+            let poster = store.developTonightPoster(at: now)
+            if let assetName = poster.artworkAssetName,
+               let entry = atlas.mergedCatalogEntries.first(where: { $0.assetName == assetName }) {
+                _ = await atlas.ensureImageDownloaded(for: entry)
+            }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+
+            await MainActor.run {
+                revealProgress = 0.05
+                isDevelopingAnimation = false
+                withAnimation(.easeOut(duration: 1.15)) {
+                    revealProgress = 1.0
+                }
+                if poster.rarity.tierRank >= 3 {
+                    HapticAlarmEngine.shared.playClapperboardDoubleTap()
+                } else {
+                    HapticAlarmEngine.shared.playSuccessPulse()
+                }
+                if poster.isNewDiscovery == true {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.72)) {
+                        showNewDiscoveryFlash = true
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 2. Year in Review Banner (December only)
 
     private var yearInReviewBannerCard: some View {
         let summary = BehaviorAnalyticsEngine.buildYearInReview(in: store.state, at: now)
+        let totalCatalog = atlas.mergedCatalogEntries.count
 
         return Button {
             HapticAlarmEngine.shared.playHardwareClick()
@@ -173,7 +386,7 @@ public struct FestivalGalleryView: View {
                     Text("開啟年度影展回顧 & IG 分享卡")
                         .font(CinemaTheme.editorialSerif(17, weight: .bold))
                         .foregroundStyle(CinemaTheme.ivoryInk)
-                    Text("\(summary.directorTitle) · 已收集 \(discoveredSet.count)/\(PosterArtworkCatalog.allEntries.count) 款底圖")
+                    Text("\(summary.directorTitle) · 已收集 \(discoveredSet.count)/\(totalCatalog) 款底圖")
                         .font(CinemaTheme.body(11))
                         .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
@@ -194,23 +407,48 @@ public struct FestivalGalleryView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - 3. Collectible Nano Banana Poster Atlas
+    // MARK: - 3. Collectible Remote + Bundled Poster Atlas
 
     private var posterAtlasSection: some View {
-        let allEntries = PosterArtworkCatalog.allEntries
+        let allEntries = atlas.mergedCatalogEntries
+        let themes = atlas.mergedThemes
         let unlockedCount = allEntries.filter { discoveredSet.contains($0.assetName) }.count
         let filteredEntries = allEntries.filter { entry in
-            guard let targetRarity = rarityFilter.rarity else { return true }
-            return entry.minRarity == targetRarity
+            let rarityMatch = rarityFilter.rarity.map { entry.minRarity == $0 } ?? true
+            let themeMatch = (selectedThemeFilter == "all") || (entry.themeID == selectedThemeFilter)
+            return rarityMatch && themeMatch
         }
         let progress = allEntries.isEmpty ? 0.0 : Double(unlockedCount) / Double(allEntries.count)
 
         return VStack(alignment: .leading, spacing: 14) {
-            EditorialSectionHeader(
-                "POSTER ATLAS",
-                title: "Nano Banana 膠捲海報圖鑑",
-                trailing: "\(unlockedCount) / \(allEntries.count)"
-            )
+            HStack(alignment: .firstTextBaseline) {
+                EditorialSectionHeader(
+                    "POSTER ATLAS",
+                    title: "暗房膠捲圖鑑",
+                    trailing: "\(unlockedCount) / \(allEntries.count)"
+                )
+            }
+
+            HStack(spacing: 8) {
+                Text(atlas.remoteManifest != nil
+                     ? "雲端圖庫已連線（v\(atlas.remoteManifest?.version ?? "1") · \(allEntries.count) 款）"
+                     : "離線內建底片庫（\(allEntries.count) 款）")
+                    .font(CinemaTheme.body(11))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
+                Spacer()
+                Button {
+                    HapticAlarmEngine.shared.playHardwareClick()
+                    Task { await atlas.refreshManifestIfNeeded(force: true) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: atlas.isSyncing ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.clockwise")
+                        Text(atlas.isSyncing ? "同步中" : "檢查新海報")
+                    }
+                    .font(CinemaTheme.body(11, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.kodakGold)
+                }
+                .buttonStyle(.plain)
+            }
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -224,6 +462,17 @@ public struct FestivalGalleryView: View {
             }
             .frame(height: 5)
 
+            // 5-Theme Filter Strip
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    themeFilterPill(id: "all", title: "全部主題")
+                    ForEach(themes) { theme in
+                        themeFilterPill(id: theme.id, title: theme.displayName)
+                    }
+                }
+            }
+
+            // Rarity Filter Strip
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(AtlasRarityFilter.allCases) { filter in
@@ -266,7 +515,7 @@ public struct FestivalGalleryView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             ZStack(alignment: .topLeading) {
-                                if isUnlocked, let uiImg = UIImage(named: entry.assetName) {
+                                if isUnlocked, let uiImg = atlas.loadUIImage(for: entry.assetName) {
                                     Image(uiImage: uiImg)
                                         .resizable()
                                         .scaledToFill()
@@ -322,18 +571,39 @@ public struct FestivalGalleryView: View {
         }
     }
 
+    private func themeFilterPill(id: String, title: String) -> some View {
+        let selected = selectedThemeFilter == id
+        return Button {
+            HapticAlarmEngine.shared.playHardwareClick()
+            selectedThemeFilter = id
+        } label: {
+            Text(title)
+                .font(CinemaTheme.body(12, weight: selected ? .semibold : .regular))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(selected ? CinemaTheme.elevatedReel : CinemaTheme.celluloidSurface)
+                .foregroundStyle(selected ? CinemaTheme.kodakGold : CinemaTheme.silverHalideSecondary)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .strokeBorder(selected ? CinemaTheme.kodakGold.opacity(0.5) : CinemaTheme.hairline, lineWidth: 0.6)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - 4. Developed Historical Posters
 
     private var posterGallerySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             EditorialSectionHeader(
                 "FESTIVAL ARCHIVE",
-                title: "已沖洗日誌海報牆",
+                title: "已沖洗孤本海報牆",
                 trailing: "共 \(store.state.cinemaArchive.posters.count) 張"
             )
 
             if store.state.cinemaArchive.posters.isEmpty {
-                Text("尚未沖洗任何電影海報。點擊上方「顯影 / 切換」開啟第一張典藏作品。")
+                Text("尚未沖洗任何電影海報。點擊上方「進入暗房，顯影今晚驚喜海報」抽出第一張典藏孤本。")
                     .font(CinemaTheme.body(13))
                     .foregroundStyle(CinemaTheme.silverHalideSecondary)
             } else {
@@ -352,7 +622,7 @@ public struct FestivalGalleryView: View {
                                         .foregroundStyle(CinemaTheme.ivoryInk)
                                         .lineLimit(1)
                                         .frame(width: 136, alignment: .leading)
-                                    Text("\(poster.rarity.displayName) · \(poster.genreStyle.displayName)")
+                                    Text("\(poster.rarity.displayName) · \(poster.resolvedThemeDefinition.displayName)")
                                         .font(CinemaTheme.body(11))
                                         .foregroundStyle(CinemaTheme.silverHalideSecondary)
                                         .lineLimit(1)
@@ -399,68 +669,27 @@ public struct FestivalGalleryView: View {
             }
         }
     }
-
-    // MARK: - 6. Genre Collection Cabinet
-
-    private var unlockedStylesSection: some View {
-        let unlocked = PosterEngine.evaluateUnlockedStyles(in: store.state, at: now)
-        return VStack(alignment: .leading, spacing: 12) {
-            EditorialSectionHeader(
-                "GENRES",
-                title: "暗房流派典藏櫃",
-                trailing: "\(unlocked.count) / \(PosterGenreStyle.allCases.count)"
-            )
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(PosterGenreStyle.allCases) { style in
-                    let isUnlocked = unlocked.contains(style)
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(CinemaTheme.color(fromHex: style.accentHex))
-                                .frame(width: 8, height: 8)
-                            Text(style.displayName)
-                                .font(CinemaTheme.body(13, weight: .semibold))
-                                .foregroundStyle(isUnlocked ? CinemaTheme.ivoryInk : CinemaTheme.silverHalideSecondary)
-                                .lineLimit(1)
-                            Spacer()
-                            Image(systemName: isUnlocked ? "checkmark.circle.fill" : "lock")
-                                .font(.caption2)
-                                .foregroundStyle(isUnlocked ? CinemaTheme.kodakGold : CinemaTheme.silverHalideSecondary)
-                        }
-                        Text(style.unlockRequirement)
-                            .font(CinemaTheme.body(11))
-                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
-                            .lineLimit(2)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-                    .background(CinemaTheme.celluloidSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(isUnlocked ? CinemaTheme.kodakGold.opacity(0.32) : CinemaTheme.hairline, lineWidth: 0.6)
-                    )
-                }
-            }
-        }
-    }
 }
 
 private struct PosterArtworkInspectSheet: View {
     @Environment(\.dismiss) private var dismiss
     let entry: PosterArtworkEntry
     let isDiscovered: Bool
+    let themes: [PosterThemeDefinition]
 
     private var rarityColor: Color {
         CinemaTheme.color(fromHex: entry.minRarity.accentHex)
+    }
+
+    private var themeName: String {
+        PosterThemeDefinition.resolved(forThemeID: entry.themeID, in: themes).displayName
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if isDiscovered, let img = UIImage(named: entry.assetName) {
+                    if isDiscovered, let img = RemotePosterAtlasService.shared.loadUIImage(for: entry.assetName) {
                         Image(uiImage: img)
                             .resizable()
                             .scaledToFit()
@@ -479,10 +708,10 @@ private struct PosterArtworkInspectSheet: View {
                                 Image(systemName: "lock.fill")
                                     .font(.largeTitle)
                                     .foregroundStyle(rarityColor)
-                                Text("尚未顯影底片 #\(String(format: "%02d", entry.catalogNumber))")
+                                Text("尚未收錄底片 #\(String(format: "%02d", entry.catalogNumber))")
                                     .font(CinemaTheme.editorialSerif(18, weight: .bold))
                                     .foregroundStyle(CinemaTheme.ivoryInk)
-                                Text("達成下方掉落條件後，當晚顯影海報即有機會收入圖鑑。")
+                                Text("在暗房顯影抽中此主題池與對應稀有度時，將自動解鎖收入圖鑑。")
                                     .font(CinemaTheme.body(12))
                                     .foregroundStyle(CinemaTheme.silverHalideSecondary)
                                     .multilineTextAlignment(.center)
@@ -516,7 +745,11 @@ private struct PosterArtworkInspectSheet: View {
                             .font(CinemaTheme.editorialSerif(22, weight: .bold))
                             .foregroundStyle(CinemaTheme.ivoryInk)
 
-                        Text("掉落條件：\(entry.conditionHint)")
+                        Text("主題池：\(themeName) · Season \(entry.season)")
+                            .font(CinemaTheme.body(13))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
+
+                        Text("收錄方式：\(entry.conditionHint)")
                             .font(CinemaTheme.body(13))
                             .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     }

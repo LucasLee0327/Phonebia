@@ -279,6 +279,9 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
     /// Backdrop opacity when customMedia is active (0.25...0.85)
     public var customMediaOpacity: Double
     public var adaptiveLearningEnabled: Bool
+    public var customBackdropEnabled: Bool
+    public var extremeRedWashEnabled: Bool
+    public var nightlyDarkroomReminderEnabled: Bool
 
     public init(
         theme: WarningTheme = .clinicalAudit,
@@ -312,7 +315,10 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         autoSilenceOnEngagement: Bool = true,
         maxAlarmBurstSeconds: Double = 10.0,
         customMediaOpacity: Double = 0.48,
-        adaptiveLearningEnabled: Bool = true
+        adaptiveLearningEnabled: Bool = true,
+        customBackdropEnabled: Bool? = nil,
+        extremeRedWashEnabled: Bool? = nil,
+        nightlyDarkroomReminderEnabled: Bool = true
     ) {
         self.theme = theme
         self.soundProfile = soundProfile
@@ -346,12 +352,16 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         self.maxAlarmBurstSeconds = max(0.0, min(60.0, maxAlarmBurstSeconds))
         self.customMediaOpacity = max(0.25, min(0.85, customMediaOpacity))
         self.adaptiveLearningEnabled = adaptiveLearningEnabled
+        self.customBackdropEnabled = customBackdropEnabled ?? (theme == .customMedia)
+        self.extremeRedWashEnabled = extremeRedWashEnabled ?? (theme == .redAlert)
+        self.nightlyDarkroomReminderEnabled = nightlyDarkroomReminderEnabled
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AlarmSettings()
-        self.theme = try container.decodeIfPresent(WarningTheme.self, forKey: .theme) ?? defaults.theme
+        let decodedTheme = try container.decodeIfPresent(WarningTheme.self, forKey: .theme) ?? defaults.theme
+        self.theme = decodedTheme
         self.soundProfile = try container.decodeIfPresent(AlarmSoundProfile.self, forKey: .soundProfile) ?? defaults.soundProfile
         self.selectedCustomSoundID = try container.decodeIfPresent(UUID.self, forKey: .selectedCustomSoundID)
         self.customSoundShuffleEnabled = try container.decodeIfPresent(Bool.self, forKey: .customSoundShuffleEnabled) ?? defaults.customSoundShuffleEnabled
@@ -389,6 +399,9 @@ public struct AlarmSettings: Codable, Hashable, Sendable {
         let rawOpacity = try container.decodeIfPresent(Double.self, forKey: .customMediaOpacity) ?? defaults.customMediaOpacity
         self.customMediaOpacity = max(0.25, min(0.85, rawOpacity))
         self.adaptiveLearningEnabled = try container.decodeIfPresent(Bool.self, forKey: .adaptiveLearningEnabled) ?? defaults.adaptiveLearningEnabled
+        self.customBackdropEnabled = try container.decodeIfPresent(Bool.self, forKey: .customBackdropEnabled) ?? (decodedTheme == .customMedia)
+        self.extremeRedWashEnabled = try container.decodeIfPresent(Bool.self, forKey: .extremeRedWashEnabled) ?? (decodedTheme == .redAlert)
+        self.nightlyDarkroomReminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .nightlyDarkroomReminderEnabled) ?? true
     }
 
     public func pickCustomMedia(from items: [CustomMediaItem], avoiding previousID: UUID? = nil) -> CustomMediaItem? {

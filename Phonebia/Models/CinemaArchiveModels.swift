@@ -55,11 +55,110 @@ public enum PosterRarity: String, Codable, CaseIterable, Hashable, Sendable, Ide
 
     public var criteriaDescription: String {
         switch self {
-        case .standard: return "完成當日基礎片場記錄"
-        case .silverPrint: return "專注 ≥ 45 分鐘且清醒佔比 ≥ 85%"
-        case .festivalSelect: return "專注 ≥ 90 分鐘、清醒 ≥ 92% 且擊退誘惑"
-        case .palmeOr: return "專注 ≥ 150 分鐘、零未贖回 NG 且清醒 ≥ 95%（或 7 日連拍）"
+        case .standard: return "獨立書店攝影明信片｜素雅細顆粒 35mm 底片質感"
+        case .silverPrint: return "暗房手工印樣｜解鎖藝廊白框／智慧直書與曝光參數水印"
+        case .festivalSelect: return "影展官方入選｜解鎖雙桂冠金印、電影票根與傾斜反光"
+        case .palmeOr: return "70mm 鎮館孤本｜專屬 IMAX 燙金流光、流水編號與封蠟章"
         }
+    }
+}
+
+public struct PosterThemeDefinition: Identifiable, Codable, Hashable, Sendable {
+    public var id: String
+    public var displayName: String
+    public var englishTag: String
+    public var description: String
+    public var bgTopHex: String
+    public var bgBottomHex: String
+    public var accentHex: String
+    public var secondaryAccentHex: String
+    public var inkHex: String
+
+    public init(
+        id: String,
+        displayName: String,
+        englishTag: String,
+        description: String = "",
+        bgTopHex: String = "151412",
+        bgBottomHex: String = "0B0B0A",
+        accentHex: String = "D9A74A",
+        secondaryAccentHex: String = "68A691",
+        inkHex: String = "F2ECE1"
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.englishTag = englishTag
+        self.description = description
+        self.bgTopHex = bgTopHex
+        self.bgBottomHex = bgBottomHex
+        self.accentHex = accentHex
+        self.secondaryAccentHex = secondaryAccentHex
+        self.inkHex = inkHex
+    }
+
+    public static let builtInThemes: [PosterThemeDefinition] = [
+        PosterThemeDefinition(
+            id: "dawn_study",
+            displayName: "晨光與書房",
+            englishTag: "DAWN & STUDY",
+            description: "上午開拍、穩定專注與清晨日光的靜謐構圖。",
+            bgTopHex: "1B1510",
+            bgBottomHex: "0A0806",
+            accentHex: "E5A93C",
+            secondaryAccentHex: "D97706",
+            inkHex: "F4EDE0"
+        ),
+        PosterThemeDefinition(
+            id: "midnight_neon",
+            displayName: "雨夜與霓虹",
+            englishTag: "MIDNIGHT NEON",
+            description: "深夜守望、雨夜城市霓虹與凌晨清醒的電影光影。",
+            bgTopHex: "07141C",
+            bgBottomHex: "190B14",
+            accentHex: "0F766E",
+            secondaryAccentHex: "F43F5E",
+            inkHex: "F4EDE0"
+        ),
+        PosterThemeDefinition(
+            id: "nordic_silence",
+            displayName: "荒原與靜海",
+            englishTag: "NORDIC SILENCE",
+            description: "長鏡頭專注與高純度清醒日的極簡海天留白。",
+            bgTopHex: "151A1C",
+            bgBottomHex: "0B0E10",
+            accentHex: "A7B8B2",
+            secondaryAccentHex: "64748B",
+            inkHex: "F4EDE0"
+        ),
+        PosterThemeDefinition(
+            id: "nouvelle_vague",
+            displayName: "新浪潮與劇場",
+            englishTag: "NOUVELLE VAGUE",
+            description: "高反差黑白銀鹽、學習導流與擊退誘惑的劇場瞬間。",
+            bgTopHex: "121212",
+            bgBottomHex: "050505",
+            accentHex: "E5E5E5",
+            secondaryAccentHex: "737373",
+            inkHex: "FAFAFA"
+        ),
+        PosterThemeDefinition(
+            id: "cosmic_mythos",
+            displayName: "星際與超現實",
+            englishTag: "COSMIC MYTHOS",
+            description: "連勝里程碑與 70mm 金棕櫚特映的宏大奇觀底片。",
+            bgTopHex: "140D22",
+            bgBottomHex: "060503",
+            accentHex: "F3C86A",
+            secondaryAccentHex: "38BDF8",
+            inkHex: "F4EDE0"
+        )
+    ]
+
+    public static func resolved(forThemeID id: String?, in themes: [PosterThemeDefinition] = builtInThemes) -> PosterThemeDefinition {
+        if let id, let match = themes.first(where: { $0.id == id }) {
+            return match
+        }
+        return builtInThemes[0]
     }
 }
 
@@ -72,6 +171,27 @@ public enum PosterGenreStyle: String, Codable, CaseIterable, Hashable, Sendable,
     case retroSpaceOpera = "retroSpaceOpera"
 
     public var id: String { rawValue }
+
+    public var themeID: String {
+        switch self {
+        case .kodakWarmDoc: return "dawn_study"
+        case .nordicMinimal: return "nordic_silence"
+        case .midnightNeon: return "midnight_neon"
+        case .frenchNewWave: return "nouvelle_vague"
+        case .imaxGold, .retroSpaceOpera: return "cosmic_mythos"
+        }
+    }
+
+    public static func fromThemeID(_ themeID: String) -> PosterGenreStyle {
+        switch themeID {
+        case "dawn_study": return .kodakWarmDoc
+        case "nordic_silence": return .nordicMinimal
+        case "midnight_neon": return .midnightNeon
+        case "nouvelle_vague": return .frenchNewWave
+        case "cosmic_mythos": return .imaxGold
+        default: return .kodakWarmDoc
+        }
+    }
 
     public var displayName: String {
         switch self {
@@ -166,6 +286,26 @@ public enum PosterGenreStyle: String, Codable, CaseIterable, Hashable, Sendable,
     }
 }
 
+public enum CanonicalPosterLayout: String, Codable, CaseIterable, Hashable, Sendable {
+    case criterionClassic
+    case anamorphicWidescreen
+    case taipeiVerticalSpine
+    case swissGalleryMatting
+    case premiereTicketStub
+    case imaxPalmeEdition
+
+    public var displayName: String {
+        switch self {
+        case .criterionClassic: return "極簡劇照"
+        case .anamorphicWidescreen: return "寬銀幕 2.39:1"
+        case .taipeiVerticalSpine: return "智慧直書典藏"
+        case .swissGalleryMatting: return "瑞士藝廊白框"
+        case .premiereTicketStub: return "首映電影票根"
+        case .imaxPalmeEdition: return "70mm 金棕櫚典藏"
+        }
+    }
+}
+
 public enum PosterLayoutTemplate: Int, Codable, CaseIterable, Hashable, Sendable, Identifiable {
     case centeredMinimalOculus = 1
     case tealOrangeSplit = 2
@@ -180,19 +320,65 @@ public enum PosterLayoutTemplate: Int, Codable, CaseIterable, Hashable, Sendable
 
     public var id: Int { rawValue }
 
-    public var displayName: String {
+    public var canonicalLayout: CanonicalPosterLayout {
         switch self {
-        case .centeredMinimalOculus: return "01 置中極簡圓框"
-        case .tealOrangeSplit: return "02 上下分割青橙"
-        case .diagonalStillFrame: return "03 對角斜切劇照"
-        case .boldTypographicFullbleed: return "04 大字滿版文字"
-        case .vintageDuotonePrint: return "05 復古雙色印刷"
-        case .letterboxWidescreen: return "06 寬銀幕上下遮幅"
-        case .swissGridEditorial: return "07 瑞士網格雜誌"
-        case .filmContactSheet: return "08 底片印樣格子"
-        case .archivalTicketStub: return "09 電影票根存根"
-        case .festivalLaurelSpotlight: return "10 影展桂冠聚光"
+        case .centeredMinimalOculus, .tealOrangeSplit, .diagonalStillFrame, .vintageDuotonePrint:
+            return .criterionClassic
+        case .letterboxWidescreen:
+            return .anamorphicWidescreen
+        case .boldTypographicFullbleed:
+            return .taipeiVerticalSpine
+        case .swissGridEditorial, .filmContactSheet:
+            return .swissGalleryMatting
+        case .archivalTicketStub:
+            return .premiereTicketStub
+        case .festivalLaurelSpotlight:
+            return .imaxPalmeEdition
         }
+    }
+
+    public var displayName: String {
+        canonicalLayout.displayName
+    }
+}
+
+public struct PosterRarityOdds: Hashable, Sendable {
+    public let equivalentMinutes: Int
+    public let bracketName: String
+    public let standardWeight: Double
+    public let silverPrintWeight: Double
+    public let festivalSelectWeight: Double
+    public let palmeOrWeight: Double
+    public let pityTriggered: Bool
+
+    public init(
+        equivalentMinutes: Int,
+        bracketName: String,
+        standardWeight: Double,
+        silverPrintWeight: Double,
+        festivalSelectWeight: Double,
+        palmeOrWeight: Double,
+        pityTriggered: Bool = false
+    ) {
+        self.equivalentMinutes = equivalentMinutes
+        self.bracketName = bracketName
+        self.standardWeight = standardWeight
+        self.silverPrintWeight = silverPrintWeight
+        self.festivalSelectWeight = festivalSelectWeight
+        self.palmeOrWeight = palmeOrWeight
+        self.pityTriggered = pityTriggered
+    }
+
+    public func percentage(for rarity: PosterRarity) -> Double {
+        let total = max(0.0001, standardWeight + silverPrintWeight + festivalSelectWeight + palmeOrWeight)
+        let w: Double
+        switch rarity {
+        case .standard: w = standardWeight
+        case .silverPrint: w = silverPrintWeight
+        case .festivalSelect: w = festivalSelectWeight
+        case .palmeOr: w = palmeOrWeight
+        }
+        return (w / total) * 100.0
     }
 }
 
@@ -248,12 +434,22 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
     public var dayKey: String
     public var createdAt: Date
     public var title: String
+    public var englishTitle: String?
     public var subtitle: String
     public var directorCredit: String
     public var layoutTemplate: PosterLayoutTemplate
     public var genreStyle: PosterGenreStyle
+    public var themeID: String?
+    public var themeDisplayName: String?
     public var rarity: PosterRarity
     public var artworkAssetName: String?
+    public var artworkURLString: String?
+    public var editionSerial: String?
+    public var drawOriginSummary: String?
+    public var topScrimOpacity: Double?
+    public var bottomScrimOpacity: Double?
+    public var isLightTop: Bool?
+    public var isNewDiscovery: Bool?
     public var focusMinutes: Int
     public var blockedCount: Int
     public var soberPercent: Int
@@ -265,12 +461,22 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
         dayKey: String,
         createdAt: Date = Date(),
         title: String,
+        englishTitle: String? = nil,
         subtitle: String,
         directorCredit: String,
         layoutTemplate: PosterLayoutTemplate,
         genreStyle: PosterGenreStyle,
+        themeID: String? = nil,
+        themeDisplayName: String? = nil,
         rarity: PosterRarity = .standard,
         artworkAssetName: String? = nil,
+        artworkURLString: String? = nil,
+        editionSerial: String? = nil,
+        drawOriginSummary: String? = nil,
+        topScrimOpacity: Double? = nil,
+        bottomScrimOpacity: Double? = nil,
+        isLightTop: Bool? = nil,
+        isNewDiscovery: Bool? = nil,
         focusMinutes: Int,
         blockedCount: Int,
         soberPercent: Int,
@@ -281,12 +487,22 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
         self.dayKey = dayKey
         self.createdAt = createdAt
         self.title = title
+        self.englishTitle = englishTitle
         self.subtitle = subtitle
         self.directorCredit = directorCredit
         self.layoutTemplate = layoutTemplate
         self.genreStyle = genreStyle
+        self.themeID = themeID ?? genreStyle.themeID
+        self.themeDisplayName = themeDisplayName ?? PosterThemeDefinition.resolved(forThemeID: themeID ?? genreStyle.themeID).displayName
         self.rarity = rarity
         self.artworkAssetName = artworkAssetName
+        self.artworkURLString = artworkURLString
+        self.editionSerial = editionSerial
+        self.drawOriginSummary = drawOriginSummary
+        self.topScrimOpacity = topScrimOpacity
+        self.bottomScrimOpacity = bottomScrimOpacity
+        self.isLightTop = isLightTop
+        self.isNewDiscovery = isNewDiscovery
         self.focusMinutes = focusMinutes
         self.blockedCount = blockedCount
         self.soberPercent = soberPercent
@@ -300,17 +516,34 @@ public struct CinemaPoster: Identifiable, Codable, Hashable, Sendable {
         self.dayKey = try container.decode(String.self, forKey: .dayKey)
         self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         self.title = try container.decodeIfPresent(String.self, forKey: .title) ?? "《35mm 的安靜白晝》"
+        self.englishTitle = try container.decodeIfPresent(String.self, forKey: .englishTitle)
         self.subtitle = try container.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
         self.directorCredit = try container.decodeIfPresent(String.self, forKey: .directorCredit) ?? ""
         self.layoutTemplate = try container.decodeIfPresent(PosterLayoutTemplate.self, forKey: .layoutTemplate) ?? .centeredMinimalOculus
-        self.genreStyle = try container.decodeIfPresent(PosterGenreStyle.self, forKey: .genreStyle) ?? .kodakWarmDoc
+        let decodedStyle = try container.decodeIfPresent(PosterGenreStyle.self, forKey: .genreStyle) ?? .kodakWarmDoc
+        self.genreStyle = decodedStyle
+        let resolvedThemeID = try container.decodeIfPresent(String.self, forKey: .themeID) ?? decodedStyle.themeID
+        self.themeID = resolvedThemeID
+        self.themeDisplayName = try container.decodeIfPresent(String.self, forKey: .themeDisplayName)
+            ?? PosterThemeDefinition.resolved(forThemeID: resolvedThemeID).displayName
         self.rarity = try container.decodeIfPresent(PosterRarity.self, forKey: .rarity) ?? .standard
         self.artworkAssetName = try container.decodeIfPresent(String.self, forKey: .artworkAssetName)
+        self.artworkURLString = try container.decodeIfPresent(String.self, forKey: .artworkURLString)
+        self.editionSerial = try container.decodeIfPresent(String.self, forKey: .editionSerial)
+        self.drawOriginSummary = try container.decodeIfPresent(String.self, forKey: .drawOriginSummary)
+        self.topScrimOpacity = try container.decodeIfPresent(Double.self, forKey: .topScrimOpacity)
+        self.bottomScrimOpacity = try container.decodeIfPresent(Double.self, forKey: .bottomScrimOpacity)
+        self.isLightTop = try container.decodeIfPresent(Bool.self, forKey: .isLightTop)
+        self.isNewDiscovery = try container.decodeIfPresent(Bool.self, forKey: .isNewDiscovery)
         self.focusMinutes = try container.decodeIfPresent(Int.self, forKey: .focusMinutes) ?? 0
         self.blockedCount = try container.decodeIfPresent(Int.self, forKey: .blockedCount) ?? 0
         self.soberPercent = try container.decodeIfPresent(Int.self, forKey: .soberPercent) ?? 100
         self.isSeizedNG = try container.decodeIfPresent(Bool.self, forKey: .isSeizedNG) ?? false
         self.redeemedAt = try container.decodeIfPresent(Date.self, forKey: .redeemedAt)
+    }
+
+    public var resolvedThemeDefinition: PosterThemeDefinition {
+        PosterThemeDefinition.resolved(forThemeID: themeID ?? genreStyle.themeID)
     }
 }
 
@@ -336,6 +569,11 @@ public struct CinemaArchiveState: Codable, Hashable, Sendable {
     public var posters: [CinemaPoster]
     public var unlockedStyles: Set<String>
     public var discoveredArtworks: Set<String>
+    public var daysSinceFestivalOrHigher: Int
+    public var daysSincePalmeOr: Int
+    public var recentTitleHistory: [String]
+    public var recentThemeIDs: [String]
+    public var recentAssetIDs: [String]
 
     public init(
         dailiesCards: [DailiesCard] = [],
@@ -344,7 +582,12 @@ public struct CinemaArchiveState: Codable, Hashable, Sendable {
             PosterGenreStyle.kodakWarmDoc.rawValue,
             PosterGenreStyle.nordicMinimal.rawValue
         ],
-        discoveredArtworks: Set<String> = []
+        discoveredArtworks: Set<String> = [],
+        daysSinceFestivalOrHigher: Int = 0,
+        daysSincePalmeOr: Int = 0,
+        recentTitleHistory: [String] = [],
+        recentThemeIDs: [String] = [],
+        recentAssetIDs: [String] = []
     ) {
         self.dailiesCards = dailiesCards
         self.posters = posters
@@ -354,6 +597,11 @@ public struct CinemaArchiveState: Codable, Hashable, Sendable {
         ])
         let posterAssets = Set(posters.filter { !$0.isSeizedNG }.compactMap(\.artworkAssetName))
         self.discoveredArtworks = discoveredArtworks.union(posterAssets)
+        self.daysSinceFestivalOrHigher = max(0, daysSinceFestivalOrHigher)
+        self.daysSincePalmeOr = max(0, daysSincePalmeOr)
+        self.recentTitleHistory = recentTitleHistory
+        self.recentThemeIDs = recentThemeIDs
+        self.recentAssetIDs = recentAssetIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -368,5 +616,10 @@ public struct CinemaArchiveState: Codable, Hashable, Sendable {
         let decodedArtworks = try container.decodeIfPresent(Set<String>.self, forKey: .discoveredArtworks) ?? []
         let posterAssets = Set(self.posters.filter { !$0.isSeizedNG }.compactMap(\.artworkAssetName))
         self.discoveredArtworks = decodedArtworks.union(posterAssets)
+        self.daysSinceFestivalOrHigher = max(0, try container.decodeIfPresent(Int.self, forKey: .daysSinceFestivalOrHigher) ?? 0)
+        self.daysSincePalmeOr = max(0, try container.decodeIfPresent(Int.self, forKey: .daysSincePalmeOr) ?? 0)
+        self.recentTitleHistory = try container.decodeIfPresent([String].self, forKey: .recentTitleHistory) ?? []
+        self.recentThemeIDs = try container.decodeIfPresent([String].self, forKey: .recentThemeIDs) ?? []
+        self.recentAssetIDs = try container.decodeIfPresent([String].self, forKey: .recentAssetIDs) ?? []
     }
 }

@@ -55,7 +55,7 @@ public struct EmergencyPassView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
-            .background(IndustrialTheme.background.ignoresSafeArea())
+            .background(CinemaTheme.cinemaObsidian.ignoresSafeArea())
             .navigationTitle("無聲緊急通道")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -65,6 +65,7 @@ public struct EmergencyPassView: View {
                             router.emergencyFromActiveBreach = false
                             dismiss()
                         }
+                        .foregroundStyle(CinemaTheme.ivoryInk)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -73,7 +74,8 @@ public struct EmergencyPassView: View {
                         showSettingsSheet = true
                     } label: {
                         Label("阻力設定", systemImage: "slider.horizontal.3")
-                            .font(IndustrialTheme.mono(12, weight: .semibold))
+                            .font(CinemaTheme.body(12, weight: .semibold))
+                            .foregroundStyle(CinemaTheme.kodakGold)
                     }
                 }
             }
@@ -151,24 +153,23 @@ public struct EmergencyPassView: View {
     // MARK: - Subviews
 
     private var silentChannelHeader: some View {
-        HardwareCard(borderColor: IndustrialTheme.silentCyan.opacity(0.45)) {
+        CelluloidCard(borderColor: CinemaTheme.patinaGreen.opacity(0.45)) {
             HStack(spacing: 12) {
                 Image(systemName: "speaker.slash.fill")
                     .font(.title3)
-                    .foregroundStyle(IndustrialTheme.silentCyan)
+                    .foregroundStyle(CinemaTheme.patinaGreen)
                     .frame(width: 40, height: 40)
-                    .background(IndustrialTheme.silentCyan.opacity(0.14))
+                    .background(CinemaTheme.patinaGreen.opacity(0.14))
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("SILENT CHANNEL · 全程無聲")
-                            .font(IndustrialTheme.mono(11, weight: .bold))
-                            .foregroundStyle(IndustrialTheme.silentCyan)
-                    }
+                    Text("SILENT CHANNEL · 全程無聲")
+                        .font(CinemaTheme.eyebrow(10, weight: .bold))
+                        .foregroundStyle(CinemaTheme.patinaGreen)
+                        .tracking(1.2)
                     Text("申請與冷靜倒數期間絕不發出任何警報音，確保公眾場合真正急用時不尷尬。")
-                        .font(.caption)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .font(CinemaTheme.body(12))
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
             }
         }
@@ -176,16 +177,16 @@ public struct EmergencyPassView: View {
 
     private var instantShortPassCard: some View {
         let minutes = max(1, min(3, store.state.emergencyConfig.instantPassDurationMinutes))
-        return HardwareCard(borderColor: IndustrialTheme.safeEmerald.opacity(0.55)) {
+        return CelluloidCard(borderColor: CinemaTheme.patinaGreen.opacity(0.5)) {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeaderTag(
+                EditorialSectionHeader(
                     "INSTANT",
-                    title: "⚡ 極速短時通行（免等待秒開）",
+                    title: "極速短時通行（免等待秒開）",
                     trailing: "限時 \(minutes) 分鐘"
                 )
                 Text("真的在 5 秒內急需使用？點一下目標 App 立即無聲放行，時間一到自動恢復封鎖，完全不夠坐著耍廢。")
-                    .font(.caption)
-                    .foregroundStyle(IndustrialTheme.inkSecondary)
+                    .font(CinemaTheme.body(12))
+                    .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -197,12 +198,12 @@ public struct EmergencyPassView: View {
                                     Image(systemName: "bolt.fill")
                                         .font(.caption)
                                     Text(app.name)
-                                        .font(IndustrialTheme.display(14, weight: .bold))
+                                        .font(CinemaTheme.body(14, weight: .semibold))
                                 }
                                 .padding(.horizontal, 13)
                                 .padding(.vertical, 10)
-                                .background(IndustrialTheme.safeEmerald)
-                                .foregroundStyle(.black)
+                                .background(CinemaTheme.patinaGreen)
+                                .foregroundStyle(CinemaTheme.cinemaObsidian)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -216,18 +217,18 @@ public struct EmergencyPassView: View {
     private var requestConfigurationView: some View {
         VStack(spacing: 16) {
             if isFromActiveBreach {
-                HardwareCard(borderColor: IndustrialTheme.cautionAmber.opacity(0.7)) {
+                CelluloidCard(borderColor: CinemaTheme.kodakGold.opacity(0.65)) {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "exclamationmark.shield.fill")
                             .font(.title3)
-                            .foregroundStyle(IndustrialTheme.cautionAmber)
+                            .foregroundStyle(CinemaTheme.kodakGold)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("ACTIVE BREACH ESCALATION · 嚴格審核模式")
-                                .font(IndustrialTheme.mono(11, weight: .bold))
-                                .foregroundStyle(IndustrialTheme.cautionAmber)
+                                .font(CinemaTheme.eyebrow(10, weight: .bold))
+                                .foregroundStyle(CinemaTheme.kodakGold)
                             Text("由攔截畫面轉入：已停用極速秒開，須強制冷靜至少 30 秒、填寫具體理由並記錄於誠實帳本。")
-                                .font(.caption)
-                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                                .font(CinemaTheme.body(12))
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
                         }
                     }
                 }
@@ -235,14 +236,13 @@ public struct EmergencyPassView: View {
                 instantShortPassCard
             }
 
-            // Quota & Penalty readout
             let usedToday = RuleEngine.todayEmergencyCount(in: store.state, at: now)
             let quota = store.state.emergencyConfig.dailyFreeQuota
             let overQuota = RuleEngine.isOverDailyQuota(in: store.state, at: now)
 
-            HardwareCard {
+            CelluloidCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHeaderTag(
+                    EditorialSectionHeader(
                         "QUOTA",
                         title: "今日誠實額度與摩擦等級",
                         trailing: store.state.emergencyConfig.frictionMode.displayName
@@ -250,39 +250,38 @@ public struct EmergencyPassView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("今日已申請")
-                                .font(IndustrialTheme.mono(10))
-                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                                .font(CinemaTheme.body(11))
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
                             Text(store.state.emergencyConfig.dailyQuotaEnabled ? "\(usedToday) / \(quota) 次" : "\(usedToday) 次（無上限）")
-                                .font(IndustrialTheme.mono(18, weight: .bold))
-                                .foregroundStyle(overQuota ? IndustrialTheme.cautionAmber : IndustrialTheme.inkPrimary)
+                                .font(CinemaTheme.numeric(18, weight: .bold))
+                                .foregroundStyle(overQuota ? CinemaTheme.kodakGold : CinemaTheme.ivoryInk)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("本次冷靜等待")
-                                .font(IndustrialTheme.mono(10))
-                                .foregroundStyle(IndustrialTheme.inkSecondary)
+                                .font(CinemaTheme.body(11))
+                                .foregroundStyle(CinemaTheme.silverHalideSecondary)
                             Text("\(effectiveCooldown) 秒")
-                                .font(IndustrialTheme.mono(18, weight: .bold))
-                                .foregroundStyle(IndustrialTheme.silentCyan)
+                                .font(CinemaTheme.numeric(18, weight: .bold))
+                                .foregroundStyle(CinemaTheme.patinaGreen)
                         }
                     }
                     if overQuota && store.state.emergencyConfig.escalateCooldownWhenOverQuota {
                         Text("已達今日免費額度上限，冷靜時間已自動加倍並將標記於每週誠實帳本。")
-                            .font(.caption)
-                            .foregroundStyle(IndustrialTheme.cautionAmber)
+                            .font(CinemaTheme.body(12))
+                            .foregroundStyle(CinemaTheme.kodakGold)
                     }
                 }
             }
 
-            // Select App
-            HardwareCard {
+            CelluloidCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHeaderTag("TARGET", title: "1. 選擇急需開啟的 APP")
+                    EditorialSectionHeader("TARGET", title: "1. 選擇急需開啟的 APP")
 
                     if store.state.monitoredApps.isEmpty {
                         Text("目前沒有受控 App。")
-                            .font(.subheadline)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                            .font(CinemaTheme.body(14))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
@@ -298,16 +297,16 @@ public struct EmergencyPassView: View {
                                         HStack(spacing: 8) {
                                             Image(systemName: app.symbolName)
                                             Text(app.name)
-                                                .font(IndustrialTheme.display(14, weight: .bold))
+                                                .font(CinemaTheme.body(14, weight: .semibold))
                                         }
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 9)
-                                        .background(selected ? IndustrialTheme.silentCyan.opacity(0.2) : IndustrialTheme.elevatedSurface)
-                                        .foregroundStyle(selected ? IndustrialTheme.silentCyan : IndustrialTheme.inkPrimary)
+                                        .background(selected ? CinemaTheme.patinaGreen.opacity(0.20) : CinemaTheme.elevatedReel)
+                                        .foregroundStyle(selected ? CinemaTheme.patinaGreen : CinemaTheme.ivoryInk)
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .strokeBorder(selected ? IndustrialTheme.silentCyan : Color.clear, lineWidth: 1.5)
+                                                .strokeBorder(selected ? CinemaTheme.patinaGreen : Color.clear, lineWidth: 1.2)
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -316,7 +315,7 @@ public struct EmergencyPassView: View {
                         }
                     }
 
-                    SectionHeaderTag("DURATION", title: "2. 選擇通行時效（逾期自動恢復封鎖）")
+                    EditorialSectionHeader("DURATION", title: "2. 選擇通行時效（逾期自動恢復封鎖）")
                         .padding(.top, 4)
 
                     HStack(spacing: 10) {
@@ -327,18 +326,18 @@ public struct EmergencyPassView: View {
                                 selectedDurationMinutes = mins
                             } label: {
                                 Text("\(mins) 分鐘")
-                                    .font(IndustrialTheme.mono(13, weight: .bold))
+                                    .font(CinemaTheme.numeric(13, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .background(selected ? IndustrialTheme.silentCyan : IndustrialTheme.elevatedSurface)
-                                    .foregroundStyle(selected ? .black : IndustrialTheme.inkPrimary)
+                                    .background(selected ? CinemaTheme.patinaGreen : CinemaTheme.elevatedReel)
+                                    .foregroundStyle(selected ? CinemaTheme.cinemaObsidian : CinemaTheme.ivoryInk)
                                     .clipShape(RoundedRectangle(cornerRadius: 9))
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
-                    SectionHeaderTag("REASON", title: "3. 聲明具體理由（將寫入誠實帳本）")
+                    EditorialSectionHeader("REASON", title: "3. 聲明具體理由（將寫入誠實帳本）")
                         .padding(.top, 4)
 
                     VStack(spacing: 8) {
@@ -350,14 +349,14 @@ public struct EmergencyPassView: View {
                             } label: {
                                 HStack {
                                     Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                                        .foregroundStyle(selected ? IndustrialTheme.silentCyan : IndustrialTheme.inkSecondary)
+                                        .foregroundStyle(selected ? CinemaTheme.patinaGreen : CinemaTheme.silverHalideSecondary)
                                     Text(reason)
-                                        .font(.subheadline)
-                                        .foregroundStyle(IndustrialTheme.inkPrimary)
+                                        .font(CinemaTheme.body(14))
+                                        .foregroundStyle(CinemaTheme.ivoryInk)
                                     Spacer()
                                 }
                                 .padding(10)
-                                .background(IndustrialTheme.elevatedSurface)
+                                .background(CinemaTheme.elevatedReel)
                                 .clipShape(RoundedRectangle(cornerRadius: 9))
                             }
                             .buttonStyle(.plain)
@@ -380,40 +379,41 @@ public struct EmergencyPassView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.silentCyan, foreground: .black))
+            .buttonStyle(CinemaActionButtonStyle(fill: CinemaTheme.patinaGreen, foreground: CinemaTheme.cinemaObsidian))
             .disabled(selectedApp == nil || !hasValidReason)
         }
     }
 
     private func cooldownStageView(total: Int, remaining: Int) -> some View {
         let progress = total > 0 ? Double(total - remaining) / Double(total) : 1.0
-        return HardwareCard(borderColor: IndustrialTheme.silentCyan.opacity(0.5)) {
+        return CelluloidCard(borderColor: CinemaTheme.patinaGreen.opacity(0.5)) {
             VStack(spacing: 20) {
-                SectionHeaderTag("COOLDOWN", title: "無聲冷靜期進行中", trailing: "ZERO AUDIO")
+                EditorialSectionHeader("COOLDOWN", title: "無聲冷靜期進行中", trailing: "ZERO AUDIO")
 
                 VernierDialView(
                     progress: progress,
                     centerValue: "\(remaining)s",
                     centerCaption: "HOLD YOUR IMPULSE",
-                    accentColor: IndustrialTheme.silentCyan,
+                    accentColor: CinemaTheme.patinaGreen,
                     size: 196
                 )
 
                 VStack(spacing: 6) {
                     Text("正在確認你真的需要使用「\(selectedApp?.name ?? "")」")
-                        .font(IndustrialTheme.display(16, weight: .bold))
+                        .font(CinemaTheme.editorialSerif(17, weight: .bold))
+                        .foregroundStyle(CinemaTheme.ivoryInk)
                         .multilineTextAlignment(.center)
                     Text("聲明理由：\(resolvedReason)")
-                        .font(.caption)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .font(CinemaTheme.body(12))
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }
 
                 Button("取消申請，其實不需要看") {
                     router.emergencyFromActiveBreach = false
                     stage = .configureRequest
                 }
-                .font(IndustrialTheme.mono(12, weight: .semibold))
-                .foregroundStyle(IndustrialTheme.inkSecondary)
+                .font(CinemaTheme.body(12, weight: .semibold))
+                .foregroundStyle(CinemaTheme.silverHalideSecondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -426,21 +426,21 @@ public struct EmergencyPassView: View {
             || typedPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
                 == cfg.commitmentPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        return HardwareCard(borderColor: IndustrialTheme.silentCyan.opacity(0.6)) {
+        return CelluloidCard(borderColor: CinemaTheme.patinaGreen.opacity(0.55)) {
             VStack(alignment: .leading, spacing: 18) {
-                SectionHeaderTag("VERIFY", title: "意圖確認門檻", trailing: cfg.frictionMode.displayName)
+                EditorialSectionHeader("VERIFY", title: "意圖確認門檻", trailing: cfg.frictionMode.displayName)
 
                 if cfg.frictionMode.requiresPhrase {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("請一字不差輸入以下承諾句：")
-                            .font(.subheadline)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                            .font(CinemaTheme.body(13))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
                         Text(cfg.commitmentPhrase)
-                            .font(IndustrialTheme.mono(14, weight: .bold))
-                            .foregroundStyle(IndustrialTheme.silentCyan)
+                            .font(CinemaTheme.body(14, weight: .semibold))
+                            .foregroundStyle(CinemaTheme.patinaGreen)
                             .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(IndustrialTheme.elevatedSurface)
+                            .background(CinemaTheme.elevatedReel)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
 
                         TextField("在此輸入承諾句...", text: $typedPhrase)
@@ -452,17 +452,17 @@ public struct EmergencyPassView: View {
                 if cfg.frictionMode.requiresHold {
                     VStack(spacing: 12) {
                         Text("長按下方按鈕 \(cfg.holdDurationSeconds) 秒不放以核發通行證")
-                            .font(.subheadline)
-                            .foregroundStyle(IndustrialTheme.inkSecondary)
+                            .font(CinemaTheme.body(13))
+                            .foregroundStyle(CinemaTheme.silverHalideSecondary)
 
                         ZStack {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(IndustrialTheme.elevatedSurface)
+                                .fill(CinemaTheme.elevatedReel)
                                 .frame(height: 58)
 
                             GeometryReader { geo in
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(IndustrialTheme.silentCyan.opacity(0.35))
+                                    .fill(CinemaTheme.patinaGreen.opacity(0.35))
                                     .frame(width: geo.size.width * holdProgress, height: 58)
                             }
                             .frame(height: 58)
@@ -470,9 +470,9 @@ public struct EmergencyPassView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: isHolding ? "hand.tap.fill" : "hand.tap")
                                 Text(phraseMatches ? (isHolding ? "保持按住..." : "長按核發 \(selectedDurationMinutes) 分鐘通行證") : "請先完成上方承諾句輸入")
-                                    .font(IndustrialTheme.mono(13, weight: .bold))
+                                    .font(CinemaTheme.body(13, weight: .semibold))
                             }
-                            .foregroundStyle(phraseMatches ? IndustrialTheme.inkPrimary : IndustrialTheme.inkSecondary)
+                            .foregroundStyle(phraseMatches ? CinemaTheme.ivoryInk : CinemaTheme.silverHalideSecondary)
                         }
                         .contentShape(Rectangle())
                         .onLongPressGesture(
@@ -502,7 +502,7 @@ public struct EmergencyPassView: View {
                         Text("核發 \(selectedDurationMinutes) 分鐘無聲通行證")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.silentCyan, foreground: .black))
+                    .buttonStyle(CinemaActionButtonStyle(fill: CinemaTheme.patinaGreen, foreground: CinemaTheme.cinemaObsidian))
                     .disabled(!phraseMatches)
                 }
 
@@ -510,8 +510,8 @@ public struct EmergencyPassView: View {
                     router.emergencyFromActiveBreach = false
                     stage = .configureRequest
                 }
-                .font(IndustrialTheme.mono(12, weight: .semibold))
-                .foregroundStyle(IndustrialTheme.inkSecondary)
+                .font(CinemaTheme.body(12, weight: .semibold))
+                .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -519,24 +519,24 @@ public struct EmergencyPassView: View {
 
     private func issuedPassView(passID: UUID) -> some View {
         let activePass = store.state.activePasses.first { $0.id == passID && $0.isActive(at: now) }
-        return HardwareCard(borderColor: IndustrialTheme.safeEmerald.opacity(0.6)) {
+        return CelluloidCard(borderColor: CinemaTheme.patinaGreen.opacity(0.55)) {
             VStack(spacing: 16) {
-                SectionHeaderTag("ISSUED", title: "無聲通行證已核發")
+                EditorialSectionHeader("ISSUED", title: "無聲通行證已核發")
 
                 if let pass = activePass {
                     VernierDialView(
                         progress: Double(pass.remainingSeconds(at: now)) / Double(max(1, selectedDurationMinutes * 60)),
                         centerValue: formatMMSS(pass.remainingSeconds(at: now)),
                         centerCaption: "PASS ACTIVE",
-                        accentColor: IndustrialTheme.safeEmerald,
+                        accentColor: CinemaTheme.patinaGreen,
                         size: 170
                     )
 
                     Text(store.state.emergencyConfig.strictPassExpiryAlarm
                          ? "嚴格到期守衛已啟動：時間一到將於背景強制拉響警報，直到你切回 Phonebia 關閉。"
                          : "\(pass.appName) 目前不會跳出警報。時間結束後將立即恢復封鎖。")
-                        .font(.subheadline)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .font(CinemaTheme.body(13))
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                         .multilineTextAlignment(.center)
 
                     if let app = store.findApp(id: pass.appID), let url = app.launchURL {
@@ -549,7 +549,7 @@ public struct EmergencyPassView: View {
                             }
                             .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.safeEmerald, foreground: .black))
+                        .buttonStyle(CinemaActionButtonStyle(fill: CinemaTheme.patinaGreen, foreground: CinemaTheme.cinemaObsidian))
                     }
 
                     Button("我已處理完畢，提前結束通行證") {
@@ -558,16 +558,16 @@ public struct EmergencyPassView: View {
                         NotificationService.shared.cancelEmergencyPassNotifications(for: pass.appID)
                         stage = .configureRequest
                     }
-                    .font(IndustrialTheme.mono(12, weight: .bold))
-                    .foregroundStyle(IndustrialTheme.signalOrange)
+                    .font(CinemaTheme.body(12, weight: .semibold))
+                    .foregroundStyle(CinemaTheme.kodakGold)
                 } else {
                     Text("此通行證已到期，防線已自動重新啟動。")
-                        .font(.subheadline)
-                        .foregroundStyle(IndustrialTheme.inkSecondary)
+                        .font(CinemaTheme.body(13))
+                        .foregroundStyle(CinemaTheme.silverHalideSecondary)
                     Button("返回") {
                         stage = .configureRequest
                     }
-                    .buttonStyle(TactileButtonStyle(fill: IndustrialTheme.elevatedSurface, foreground: IndustrialTheme.inkPrimary))
+                    .buttonStyle(CinemaActionButtonStyle(fill: CinemaTheme.elevatedReel, foreground: CinemaTheme.ivoryInk))
                 }
             }
             .frame(maxWidth: .infinity)

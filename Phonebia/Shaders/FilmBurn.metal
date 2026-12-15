@@ -117,3 +117,25 @@ static float fbm(float2 p) {
     half3 grained = clamp(color.rgb + half(n * strength) - half3(vig * 0.045), half3(0.0), half3(1.0));
     return half4(grained, color.a);
 }
+
+[[ stitchable ]] half4 goldFoilShimmer(
+    float2 position,
+    half4 color,
+    float2 size,
+    float tiltX,
+    float tiltY,
+    float time
+) {
+    if (color.a <= 0.01 || size.x <= 1.0 || size.y <= 1.0) {
+        return color;
+    }
+    float2 uv = position / size;
+    float sweepCenter = fract(0.25 + tiltX * 0.35 + tiltY * 0.22 + time * 0.06);
+    float diag = uv.x * 0.65 + uv.y * 0.35;
+    float dist = abs(diag - sweepCenter);
+    dist = min(dist, 1.0 - dist);
+    float band = exp(-pow(dist / 0.085, 2.0));
+    half3 warmGoldSpec = half3(1.0, 0.92, 0.68);
+    half3 lit = mix(color.rgb, warmGoldSpec, half(band * 0.48));
+    return half4(clamp(lit, half3(0.0), half3(1.0)), color.a);
+}

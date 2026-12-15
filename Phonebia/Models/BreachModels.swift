@@ -430,4 +430,14 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
             hasCompletedOnboarding: false
         )
     }
+
+    /// True only when today's poster was seized by L3 on the same calendar day (auto-clears across midnight).
+    public func isTonightPosterCurrentlySeized(
+        at date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        guard isTonightPosterSeizedNG else { return false }
+        guard let seizedAt = tonightPosterSeizedAt else { return true }
+        return calendar.isDate(seizedAt, inSameDayAs: date)
+    }
 }
