@@ -23,7 +23,7 @@ public enum CinemaTheme {
     // Neutral subtle rule — never tinted yellow
     public static let hairline = Color.white.opacity(0.11)
 
-    // Bundled OFL Editorial Serif (Noto Serif TC subsets)
+    // Bundled OFL Editorial Serif (Noto Serif TC)
     public static let editorialSerifFontNameMedium = "NotoSerifTC-Medium"
     public static let editorialSerifFontNameBold = "NotoSerifTC-Bold"
 
