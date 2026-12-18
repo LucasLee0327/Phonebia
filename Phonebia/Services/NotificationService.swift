@@ -21,7 +21,7 @@ public final class NotificationService {
         return settings.authorizationStatus
     }
 
-    public func scheduleEmergencyPassExpiryNotifications(for pass: EmergencyPass) {
+    public func scheduleEmergencyPassExpiryNotifications(for pass: EmergencyPass, strictMode: Bool = false) {
         let center = UNUserNotificationCenter.current()
         let ids = passNotificationIDs(for: pass.appID)
         center.removePendingNotificationRequests(withIdentifiers: ids)
@@ -32,7 +32,7 @@ public final class NotificationService {
             warnContent.title = "緊急通行證即將到期"
             warnContent.body = "\(pass.appName) 剩餘 1 分鐘通行時間，請準備收尾關閉。"
             warnContent.sound = .default
-            warnContent.interruptionLevel = .timeSensitive
+            warnContent.interruptionLevel = strictMode ? .timeSensitive : .active
 
             let warnTrigger = UNTimeIntervalNotificationTrigger(
                 timeInterval: totalSeconds - 60,
@@ -46,22 +46,40 @@ public final class NotificationService {
         }
 
         if totalSeconds > 5 {
-            let offsets: [TimeInterval] = [0, 12, 28]
-            for (index, offset) in offsets.enumerated() {
+            if strictMode {
+                let offsets: [TimeInterval] = [0, 12, 28]
+                for (index, offset) in offsets.enumerated() {
+                    let expireContent = UNMutableNotificationContent()
+                    expireContent.title = index == 0 ? "通行時間已結束" : "⚠️ \(pass.appName) 已超時！"
+                    expireContent.body = index == 0
+                        ? "\(pass.appName) 已恢復封鎖警戒。請立刻離開該 App。"
+                        : "\(pass.appName) 通行證已過期 \(Int(offset)) 秒，請立刻退出並返回 Phonebia。"
+                    expireContent.sound = .default
+                    expireContent.interruptionLevel = .timeSensitive
+
+                    let expireTrigger = UNTimeIntervalNotificationTrigger(
+                        timeInterval: totalSeconds + offset,
+                        repeats: false
+                    )
+                    center.add(UNNotificationRequest(
+                        identifier: "phonebia.pass.expire.\(index).\(pass.appID.uuidString)",
+                        content: expireContent,
+                        trigger: expireTrigger
+                    ))
+                }
+            } else {
                 let expireContent = UNMutableNotificationContent()
-                expireContent.title = index == 0 ? "通行時間已結束" : "⚠️ \(pass.appName) 已超時！"
-                expireContent.body = index == 0
-                    ? "\(pass.appName) 已恢復封鎖警戒。請立刻離開該 App。"
-                    : "\(pass.appName) 通行證已過期 \(Int(offset)) 秒，請立刻退出並返回 Phonebia。"
+                expireContent.title = "通行證已到期"
+                expireContent.body = "\(pass.appName) 已自動恢復封鎖警戒。"
                 expireContent.sound = .default
-                expireContent.interruptionLevel = .timeSensitive
+                expireContent.interruptionLevel = .active
 
                 let expireTrigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: totalSeconds + offset,
+                    timeInterval: totalSeconds,
                     repeats: false
                 )
                 center.add(UNNotificationRequest(
-                    identifier: "phonebia.pass.expire.\(index).\(pass.appID.uuidString)",
+                    identifier: "phonebia.pass.expire.0.\(pass.appID.uuidString)",
                     content: expireContent,
                     trigger: expireTrigger
                 ))

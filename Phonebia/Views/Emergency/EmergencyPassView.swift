@@ -532,9 +532,7 @@ public struct EmergencyPassView: View {
                         size: 170
                     )
 
-                    Text(store.state.emergencyConfig.strictPassExpiryAlarm
-                         ? "嚴格到期守衛已啟動：時間一到將於背景強制拉響警報，直到你切回 Phonebia 關閉。"
-                         : "\(pass.appName) 目前不會跳出警報。時間結束後將立即恢復封鎖。")
+                    Text(passStatusDescription(for: pass))
                         .font(CinemaTheme.body(13))
                         .foregroundStyle(CinemaTheme.silverHalideSecondary)
                         .multilineTextAlignment(.center)
@@ -630,10 +628,7 @@ public struct EmergencyPassView: View {
         selectedAppID = app.id
         selectedDurationMinutes = minutes
         let pass = store.issueInstantShortPass(for: app)
-        NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass)
-        if store.state.emergencyConfig.strictPassExpiryAlarm {
-            PassEnforcementService.shared.armEnforcement(for: pass)
-        }
+        NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass, strictMode: false)
         stage = .passIssued(pass.id)
         if let url = app.launchURL {
             openURL(url)
@@ -652,13 +647,21 @@ public struct EmergencyPassView: View {
             fromActiveBreach: wasFromActiveBreach
         )
         router.emergencyFromActiveBreach = false
-        NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass)
-        if store.state.emergencyConfig.strictPassExpiryAlarm {
-            PassEnforcementService.shared.armEnforcement(for: pass)
-        }
+        NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass, strictMode: false)
         isHolding = false
         holdProgress = 0
         stage = .passIssued(pass.id)
+    }
+
+    private func passStatusDescription(for pass: EmergencyPass) -> String {
+        if store.state.emergencyConfig.strictPassExpiryAlarm {
+            if store.hasVerifiedAppCloseAutomation {
+                return "嚴格到期守衛待命中：僅在實際開啟 \(pass.appName) 且未退出時於到期響鈴；提早關閉或離開即自動解除，不誤響。"
+            } else {
+                return "\(pass.appName) 目前不會跳出警報。由於尚未偵測到「App 已關閉」捷徑自動化，時間結束後僅靜默恢復封鎖，避免在未使用時誤響。"
+            }
+        }
+        return "\(pass.appName) 目前不會跳出警報。時間結束後將立即恢復封鎖。"
     }
 
     private func formatMMSS(_ seconds: Int) -> String {

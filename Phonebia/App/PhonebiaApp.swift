@@ -46,12 +46,13 @@ public struct PhonebiaApp: App {
                     case .active:
                         store.reloadFromDisk()
                         store.pruneExpiredSessions(now: Date(), saveIfChanged: true)
-                        PassEnforcementService.shared.syncActivePasses()
+                        PassEnforcementService.shared.markReturnedToPhonebia()
                         coordinator.handleSceneDidBecomeActive()
                         LearningRedirectService.shared.evaluateReturnOnActive(store: store)
                         consumePendingWidgetControlCommandIfPresent()
                         syncNightlyDarkroomReminder()
                     case .background:
+                        PassEnforcementService.shared.markPhonebiaEnteredBackground()
                         coordinator.handleSceneDidEnterBackground()
                     default:
                         break

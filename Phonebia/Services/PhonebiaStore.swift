@@ -28,6 +28,15 @@ public final class PhonebiaStore {
         }
     }
 
+    public var hasVerifiedAppCloseAutomation: Bool {
+        state.lastAppClosedSignalAt != nil
+    }
+
+    public func recordAppClosedAutomationSignal(at date: Date = Date()) {
+        state.lastAppClosedSignalAt = date
+        save()
+    }
+
     /// Returns `.staleNeedsCheck` ONLY when shortcuts were previously configured, at least one monitored
     /// app is actively enabled, and we have a recorded heartbeat baseline older than 72 hours.
     public func shortcutHealthStatus(now: Date = Date()) -> ShortcutHealthStatus {
@@ -483,6 +492,9 @@ public final class PhonebiaStore {
     public func updateEmergencyConfig(_ config: EmergencyConfig) {
         state.emergencyConfig = config
         save()
+        if !config.strictPassExpiryAlarm {
+            PassEnforcementService.shared.disarm(deactivateAudio: true)
+        }
     }
 
     @discardableResult
@@ -540,15 +552,14 @@ public final class PhonebiaStore {
             state.emergencyLogs = Array(state.emergencyLogs.prefix(500))
         }
         save()
-        Task {
-            _ = await AlarmKitScheduler.shared.schedulePassExpiry(pass: pass)
-        }
         return pass
     }
 
     public func revokeEmergencyPass(id: UUID) {
         if let existing = state.activePasses.first(where: { $0.id == id }) {
+            PassEnforcementService.shared.disarm(forAppID: existing.appID, deactivateAudio: true)
             AlarmKitScheduler.shared.cancelPassExpiry(appID: existing.appID)
+            NotificationService.shared.cancelEmergencyPassNotifications(for: existing.appID)
         }
         state.activePasses.removeAll { $0.id == id }
         save()

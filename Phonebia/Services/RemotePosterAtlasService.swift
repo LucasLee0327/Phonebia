@@ -131,7 +131,7 @@ public final class RemotePosterAtlasService {
         }
     }
 
-    public static func decodeManifest(from data: Data) throws -> RemotePosterManifest {
+    public nonisolated static func decodeManifest(from data: Data) throws -> RemotePosterManifest {
         try JSONDecoder().decode(RemotePosterManifest.self, from: data)
     }
 

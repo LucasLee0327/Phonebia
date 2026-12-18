@@ -548,79 +548,196 @@ final class RuleEngineTests: XCTestCase {
             issuedAt: now,
             expiresAt: now.addingTimeInterval(120)
         )
+        let openedAt = now.addingTimeInterval(10)
 
+        // All conditions met -> trigger alarm
         XCTAssertEqual(
             PassEnforcementService.evaluateExpiryAction(
                 pass: pass,
                 isStillRestrictedAfterExpiry: true,
                 strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
                 allowAccessDuringCalls: true,
                 isCallActive: false,
-                appClosedAt: nil
+                appOpenedAt: openedAt,
+                appClosedAt: nil,
+                isPhonebiaInForeground: false
             ),
             .triggerAlarm
         )
 
+        // Closed earlier, then re-opened during the same pass -> trigger alarm
         XCTAssertEqual(
             PassEnforcementService.evaluateExpiryAction(
                 pass: pass,
                 isStillRestrictedAfterExpiry: true,
                 strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appOpenedAt: openedAt,
+                appClosedAt: now.addingTimeInterval(5),
+                isPhonebiaInForeground: false
+            ),
+            .triggerAlarm
+        )
+
+        // Active call defers alarm
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
                 allowAccessDuringCalls: true,
                 isCallActive: true,
-                appClosedAt: nil
+                appOpenedAt: openedAt,
+                appClosedAt: nil,
+                isPhonebiaInForeground: false
             ),
             .deferForCall
         )
 
+        // Strict alarm disabled -> skipDisabled
         XCTAssertEqual(
             PassEnforcementService.evaluateExpiryAction(
                 pass: pass,
                 isStillRestrictedAfterExpiry: true,
                 strictAlarmEnabled: false,
+                hasVerifiedAppCloseAutomation: true,
                 allowAccessDuringCalls: true,
                 isCallActive: false,
-                appClosedAt: nil
+                appOpenedAt: openedAt,
+                appClosedAt: nil,
+                isPhonebiaInForeground: false
             ),
             .skipDisabled
         )
 
+        // Missing verified App Closed automation -> skipMissingAppCloseAutomation
         XCTAssertEqual(
             PassEnforcementService.evaluateExpiryAction(
                 pass: pass,
                 isStillRestrictedAfterExpiry: true,
                 strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: false,
                 allowAccessDuringCalls: true,
                 isCallActive: false,
-                appClosedAt: now.addingTimeInterval(45)
+                appOpenedAt: openedAt,
+                appClosedAt: nil,
+                isPhonebiaInForeground: false
+            ),
+            .skipMissingAppCloseAutomation
+        )
+
+        // Pass issued but target app never opened -> skipAppNotOpened
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appOpenedAt: nil,
+                appClosedAt: nil,
+                isPhonebiaInForeground: false
+            ),
+            .skipAppNotOpened
+        )
+
+        // Opened before this pass was issued -> skipAppNotOpened
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appOpenedAt: now.addingTimeInterval(-15),
+                appClosedAt: nil,
+                isPhonebiaInForeground: false
+            ),
+            .skipAppNotOpened
+        )
+
+        // User exited blocked app after opening -> skipUserExitedApp
+        XCTAssertEqual(
+            PassEnforcementService.evaluateExpiryAction(
+                pass: pass,
+                isStillRestrictedAfterExpiry: true,
+                strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
+                allowAccessDuringCalls: true,
+                isCallActive: false,
+                appOpenedAt: openedAt,
+                appClosedAt: now.addingTimeInterval(45),
+                isPhonebiaInForeground: false
             ),
             .skipUserExitedApp
         )
 
-        // Closing BEFORE the pass was issued must NOT skip enforcement
+        // Phonebia itself is in foreground -> skipPhonebiaInForeground
         XCTAssertEqual(
             PassEnforcementService.evaluateExpiryAction(
                 pass: pass,
                 isStillRestrictedAfterExpiry: true,
                 strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
                 allowAccessDuringCalls: true,
                 isCallActive: false,
-                appClosedAt: now.addingTimeInterval(-30)
+                appOpenedAt: openedAt,
+                appClosedAt: nil,
+                isPhonebiaInForeground: true
             ),
-            .triggerAlarm
+            .skipPhonebiaInForeground
         )
 
+        // Outside restricted schedule after expiry -> skipNotRestricted
         XCTAssertEqual(
             PassEnforcementService.evaluateExpiryAction(
                 pass: pass,
                 isStillRestrictedAfterExpiry: false,
                 strictAlarmEnabled: true,
+                hasVerifiedAppCloseAutomation: true,
                 allowAccessDuringCalls: true,
                 isCallActive: false,
-                appClosedAt: nil
+                appOpenedAt: openedAt,
+                appClosedAt: nil,
+                isPhonebiaInForeground: false
             ),
             .skipNotRestricted
         )
+    }
+
+    @MainActor
+    func testPassIssuanceDoesNotArmEnforcementAndAppCloseSignalPersists() throws {
+        let legacyJSON = #"{"schemaVersion":3,"monitoredApps":[]}"#
+        let decoded = try JSONDecoder().decode(PhonebiaState.self, from: Data(legacyJSON.utf8))
+        XCTAssertNil(decoded.lastAppClosedSignalAt)
+
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("phonebia_pass_signal_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        PassEnforcementService.shared.disarm(deactivateAudio: false)
+        let store = PhonebiaStore(fileURL: tempURL)
+        XCTAssertFalse(store.hasVerifiedAppCloseAutomation)
+
+        let app = store.state.monitoredApps[0]
+        _ = store.issueEmergencyPass(
+            for: app,
+            reason: "Check message",
+            durationMinutes: 3,
+            cooldownWaitedSeconds: 10
+        )
+        XCTAssertFalse(PassEnforcementService.shared.isArmed)
+
+        let signalDate = makeDate(year: 2026, month: 12, day: 19, hour: 1, minute: 0)
+        store.recordAppClosedAutomationSignal(at: signalDate)
+        XCTAssertTrue(store.hasVerifiedAppCloseAutomation)
+        XCTAssertEqual(store.state.lastAppClosedSignalAt, signalDate)
     }
 
     func testAlarmWaveSynthesizerKeepAliveWAVIsValidNonZeroPCM() {

@@ -29,10 +29,7 @@ public struct InstantShortPassIntent: AppIntent {
         }
 
         let pass = store.issueInstantShortPass(for: app)
-        NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass)
-        if store.state.emergencyConfig.strictPassExpiryAlarm {
-            PassEnforcementService.shared.armEnforcement(for: pass)
-        }
+        NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass, strictMode: false)
         let minutes = max(1, min(3, store.state.emergencyConfig.instantPassDurationMinutes))
         return .result(value: "已為 \(app.name) 核發 \(minutes) 分鐘極速短時通行證")
     }

@@ -1,12 +1,16 @@
 import AVFoundation
 import Foundation
 import Observation
+import UIKit
 
 public enum ExpiryEnforcementAction: Equatable, Sendable {
     case triggerAlarm
     case deferForCall
     case skipDisabled
+    case skipMissingAppCloseAutomation
+    case skipAppNotOpened
     case skipUserExitedApp
+    case skipPhonebiaInForeground
     case skipNotRestricted
 }
 
@@ -21,6 +25,7 @@ public final class PassEnforcementService {
     public private(set) var isArmed: Bool = false
     public private(set) var armedAppName: String?
     public private(set) var armedExpiresAt: Date?
+    public private(set) var isPhonebiaForeground: Bool = false
 
     private var keepAlivePlayer: AVAudioPlayer?
     private var expiryTimer: Timer?
@@ -39,15 +44,27 @@ public final class PassEnforcementService {
         pass: EmergencyPass,
         isStillRestrictedAfterExpiry: Bool,
         strictAlarmEnabled: Bool,
+        hasVerifiedAppCloseAutomation: Bool,
         allowAccessDuringCalls: Bool,
         isCallActive: Bool,
-        appClosedAt: Date?
+        appOpenedAt: Date?,
+        appClosedAt: Date?,
+        isPhonebiaInForeground: Bool
     ) -> ExpiryEnforcementAction {
         guard strictAlarmEnabled else {
             return .skipDisabled
         }
-        if let appClosedAt, appClosedAt >= pass.issuedAt {
+        guard hasVerifiedAppCloseAutomation else {
+            return .skipMissingAppCloseAutomation
+        }
+        guard let appOpenedAt, appOpenedAt >= pass.issuedAt else {
+            return .skipAppNotOpened
+        }
+        if let appClosedAt, appClosedAt >= appOpenedAt {
             return .skipUserExitedApp
+        }
+        if isPhonebiaInForeground {
+            return .skipPhonebiaInForeground
         }
         guard isStillRestrictedAfterExpiry else {
             return .skipNotRestricted
@@ -60,12 +77,24 @@ public final class PassEnforcementService {
 
     // MARK: - Public Controls
 
-    public func armEnforcement(for pass: EmergencyPass) {
+    public func armEnforcement(for pass: EmergencyPass, openedAt: Date? = nil) {
         let store = PhonebiaStore.shared
-        guard store.state.emergencyConfig.strictPassExpiryAlarm else { return }
+        guard store.state.emergencyConfig.strictPassExpiryAlarm,
+              store.hasVerifiedAppCloseAutomation else {
+            if isArmed {
+                disarm(deactivateAudio: true)
+            }
+            return
+        }
         guard pass.expiresAt > Date() else { return }
+        guard let effectiveOpenedAt = openedAt ?? lastOpenedAt(for: pass.appID),
+              effectiveOpenedAt >= pass.issuedAt else {
+            return
+        }
+        if let closedAt = lastClosedAt(for: pass.appID), closedAt >= effectiveOpenedAt {
+            return
+        }
 
-        clearClosedTimestamp(for: pass.appID)
         disarm(deactivateAudio: false)
 
         monitoredPass = pass
@@ -75,12 +104,18 @@ public final class PassEnforcementService {
 
         startKeepAliveAudio()
         startExpiryCountdownTimer(for: pass)
+        Task {
+            _ = await AlarmKitScheduler.shared.schedulePassExpiry(pass: pass)
+        }
     }
 
     public func disarm(forAppID appID: UUID? = nil, deactivateAudio: Bool = true) {
         if let appID, let current = monitoredPass, current.appID != appID {
+            AlarmKitScheduler.shared.cancelPassExpiry(appID: appID)
             return
         }
+
+        let targetAppID = appID ?? monitoredPass?.appID
 
         expiryTimer?.invalidate()
         expiryTimer = nil
@@ -96,12 +131,19 @@ public final class PassEnforcementService {
         armedAppName = nil
         armedExpiresAt = nil
 
+        if let targetAppID {
+            AlarmKitScheduler.shared.cancelPassExpiry(appID: targetAppID)
+        } else {
+            AlarmKitScheduler.shared.cancelAllPassExpiries()
+        }
+
         if deactivateAudio && !AlarmAudioEngine.shared.isPlaying {
             try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         }
     }
 
     public func markAppOpened(appID: UUID, at date: Date = Date()) {
+        AppGroupContainer.sharedUserDefaults().set(date.timeIntervalSince1970, forKey: openedTimestampKey(for: appID))
         clearClosedTimestamp(for: appID)
     }
 
@@ -111,9 +153,38 @@ public final class PassEnforcementService {
         NotificationService.shared.cancelEmergencyPassNotifications(for: appID)
     }
 
+    public func markReturnedToPhonebia(at date: Date = Date()) {
+        isPhonebiaForeground = true
+
+        var affectedAppIDs: Set<UUID> = []
+        if let armedID = monitoredPass?.appID {
+            affectedAppIDs.insert(armedID)
+        }
+
+        let store = PhonebiaStore.shared
+        if let tracked = store.state.activeTrackedSession, tracked.isEmergencyPass {
+            affectedAppIDs.insert(tracked.appID)
+            _ = store.settleActiveTrackedSession(at: date)
+        }
+
+        for id in affectedAppIDs {
+            markAppClosed(appID: id, at: date)
+        }
+
+        if isArmed {
+            disarm(deactivateAudio: true)
+        }
+    }
+
+    public func markPhonebiaEnteredBackground() {
+        isPhonebiaForeground = false
+    }
+
     public func syncActivePasses(now: Date = Date()) {
         let store = PhonebiaStore.shared
-        guard store.state.emergencyConfig.strictPassExpiryAlarm else {
+        guard !isPhonebiaForeground,
+              store.state.emergencyConfig.strictPassExpiryAlarm,
+              store.hasVerifiedAppCloseAutomation else {
             if isArmed {
                 disarm(deactivateAudio: true)
             }
@@ -123,7 +194,10 @@ public final class PassEnforcementService {
         let validPasses = store.state.activePasses
             .filter { pass in
                 guard pass.expiresAt > now else { return false }
-                if let closedAt = lastClosedAt(for: pass.appID), closedAt >= pass.issuedAt {
+                guard let openedAt = lastOpenedAt(for: pass.appID), openedAt >= pass.issuedAt else {
+                    return false
+                }
+                if let closedAt = lastClosedAt(for: pass.appID), closedAt >= openedAt {
                     return false
                 }
                 return true
@@ -138,11 +212,25 @@ public final class PassEnforcementService {
         }
 
         if monitoredPass?.id != nextPass.id {
-            armEnforcement(for: nextPass)
+            armEnforcement(for: nextPass, openedAt: lastOpenedAt(for: nextPass.appID))
         }
     }
 
     // MARK: - Internals
+
+    private func openedTimestampKey(for appID: UUID) -> String {
+        "phonebia.lastOpenedAt.\(appID.uuidString)"
+    }
+
+    private func lastOpenedAt(for appID: UUID) -> Date? {
+        let raw = AppGroupContainer.sharedUserDefaults().double(forKey: openedTimestampKey(for: appID))
+        guard raw > 0 else { return nil }
+        return Date(timeIntervalSince1970: raw)
+    }
+
+    private func clearOpenedTimestamp(for appID: UUID) {
+        AppGroupContainer.sharedUserDefaults().removeObject(forKey: openedTimestampKey(for: appID))
+    }
 
     private func closedTimestampKey(for appID: UUID) -> String {
         "phonebia.lastClosedAt.\(appID.uuidString)"
@@ -213,13 +301,17 @@ public final class PassEnforcementService {
             isCallActive: false
         ).isBlocked
 
+        let inForeground = isPhonebiaForeground || UIApplication.shared.applicationState == .active
         let action = Self.evaluateExpiryAction(
             pass: pass,
             isStillRestrictedAfterExpiry: isStillRestricted,
             strictAlarmEnabled: store.state.emergencyConfig.strictPassExpiryAlarm,
+            hasVerifiedAppCloseAutomation: store.hasVerifiedAppCloseAutomation,
             allowAccessDuringCalls: store.state.allowAccessDuringCalls,
             isCallActive: CallStateMonitor.shared.isCallActiveSync(),
-            appClosedAt: lastClosedAt(for: pass.appID)
+            appOpenedAt: lastOpenedAt(for: pass.appID),
+            appClosedAt: lastClosedAt(for: pass.appID),
+            isPhonebiaInForeground: inForeground
         )
 
         switch action {
@@ -232,7 +324,12 @@ public final class PassEnforcementService {
         case .deferForCall:
             startDeferredCallCheck(for: pass)
 
-        case .skipDisabled, .skipUserExitedApp, .skipNotRestricted:
+        case .skipDisabled,
+             .skipMissingAppCloseAutomation,
+             .skipAppNotOpened,
+             .skipUserExitedApp,
+             .skipPhonebiaInForeground,
+             .skipNotRestricted:
             disarm(forAppID: pass.appID, deactivateAudio: true)
         }
     }

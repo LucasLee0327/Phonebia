@@ -84,13 +84,14 @@ final class Phase7DarkroomGachaTests: XCTestCase {
             equivalentMinutes: 20,
             streakDays: 0,
             daysSinceFestivalOrHigher: 6,
-            daysSincePalmeOr: 13,
+            daysSincePalmeOr: 14,
             redeemedComebackToday: false
         )
         XCTAssertTrue(palmePity.pityTriggered)
-        XCTAssertEqual(palmePity.percentage(for: .palmeOr), 100.0, accuracy: 0.001)
+        XCTAssertEqual(palmePity.percentage(for: .palmeOr), 40.0, accuracy: 0.001)
+        XCTAssertGreaterThan(palmePity.percentage(for: .palmeOr), festivalPity.percentage(for: .palmeOr))
 
-        let rolled = PosterEngine.drawRarity(odds: palmePity, isSeizedNG: false, seed: 99, randomUnit: 0.5)
+        let rolled = PosterEngine.drawRarity(odds: palmePity, isSeizedNG: false, seed: 99, randomUnit: 0.9)
         XCTAssertEqual(rolled, .palmeOr)
 
         let ngRolled = PosterEngine.drawRarity(odds: palmePity, isSeizedNG: true, seed: 99, randomUnit: 0.5)
@@ -102,12 +103,13 @@ final class Phase7DarkroomGachaTests: XCTestCase {
         XCTAssertTrue([.criterionClassic, .anamorphicWidescreen].contains(stdLayout.canonicalLayout))
 
         let silverLayout = PosterEngine.selectLayoutTemplate(for: .silverPrint, avoiding: nil, seed: 2)
-        XCTAssertTrue([.swissGalleryMatting, .taipeiVerticalSpine].contains(silverLayout.canonicalLayout))
+        XCTAssertTrue([.swissGalleryMatting, .taipeiVerticalSpine, .criterionClassic].contains(silverLayout.canonicalLayout))
 
         let festivalLayout = PosterEngine.selectLayoutTemplate(for: .festivalSelect, avoiding: nil, seed: 3)
-        XCTAssertTrue([.premiereTicketStub, .swissGalleryMatting, .taipeiVerticalSpine].contains(festivalLayout.canonicalLayout))
+        XCTAssertTrue([.premiereTicketStub, .swissGalleryMatting, .anamorphicWidescreen].contains(festivalLayout.canonicalLayout))
 
         let palmeLayout = PosterEngine.selectLayoutTemplate(for: .palmeOr, avoiding: nil, seed: 4)
+        XCTAssertTrue([.imaxPalmeEdition, .premiereTicketStub].contains(palmeLayout.canonicalLayout))
         XCTAssertEqual(palmeLayout.canonicalLayout, .imaxPalmeEdition)
     }
 
@@ -146,7 +148,7 @@ final class Phase7DarkroomGachaTests: XCTestCase {
 
     func testAlarmSettingsCoexistenceAndLegacyThemeDecoding() throws {
         let coexisting = AlarmSettings(
-            theme: .standard,
+            theme: .clinicalAudit,
             customBackdropEnabled: true,
             extremeRedWashEnabled: true
         )

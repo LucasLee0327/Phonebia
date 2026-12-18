@@ -71,8 +71,9 @@ public struct CheckAppAccessIntent: AppIntent {
                 at: now
             )
             PassEnforcementService.shared.markAppOpened(appID: pass.appID, at: now)
-            if store.state.emergencyConfig.strictPassExpiryAlarm {
-                PassEnforcementService.shared.armEnforcement(for: pass)
+            if store.state.emergencyConfig.strictPassExpiryAlarm && store.hasVerifiedAppCloseAutomation {
+                NotificationService.shared.scheduleEmergencyPassExpiryNotifications(for: pass, strictMode: true)
+                PassEnforcementService.shared.armEnforcement(for: pass, openedAt: now)
             }
         case .allowed(.outsideRestrictedHours):
             if let app = resolvedApp {

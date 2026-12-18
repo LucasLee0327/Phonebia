@@ -57,6 +57,7 @@ public struct NotifyAppClosedIntent: AppIntent {
         store.reloadFromDisk()
 
         let now = Date()
+        store.recordAppClosedAutomationSignal(at: now)
         guard let appID = Self.handleAppClosed(
             store: store,
             targetAppID: targetApp?.id,

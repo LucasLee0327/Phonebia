@@ -64,7 +64,16 @@ public struct EmergencySettingsSheet: View {
                 Section("⏰ 嚴格到期執行（時間到絕不放水）") {
                     Toggle("時間一到於背景強制拉響警報", isOn: $config.strictPassExpiryAlarm)
                     Toggle("離開 App 時自動收回剩餘通行時間", isOn: $config.autoRevokePassOnAppClose)
-                    Text("開啟背景警報守衛後，通行時間一到會立刻打斷目標 App 的影音並於背景拉響警報，直到切回 Phonebia 關閉；搭配捷徑「App 已關閉」自動化與「專注模式」更可做到提早退出不誤響與時間到強制跳出。")
+                    HStack(spacing: 6) {
+                        Image(systemName: store.hasVerifiedAppCloseAutomation ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(store.hasVerifiedAppCloseAutomation ? CinemaTheme.patinaGreen : CinemaTheme.kodakGold)
+                        Text(store.hasVerifiedAppCloseAutomation
+                             ? "已偵測「App 已關閉」自動化訊號，離開時可精準撤防"
+                             : "尚未偵測「App 已關閉」自動化，到期將靜默恢復封鎖以防誤響")
+                            .font(.caption)
+                            .foregroundStyle(store.hasVerifiedAppCloseAutomation ? CinemaTheme.patinaGreen : CinemaTheme.kodakGold)
+                    }
+                    Text("開啟背景警報守衛後，只有在實際開啟受控 App 且尚未離開時，通行時間一到才會在背景拉響警報；需先在捷徑建立「App 已關閉 → 通知 Phonebia 已離開受控 App」自動化才會啟用，以避免未使用受控 App 時誤響。")
                         .font(.caption)
                         .foregroundStyle(CinemaTheme.silverHalideSecondary)
                 }

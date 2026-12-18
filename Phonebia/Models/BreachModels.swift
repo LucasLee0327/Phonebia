@@ -265,6 +265,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
     public var qrKeyConfig: QRKeyConfig
     public var cinemaArchive: CinemaArchiveState
     public var meetingSilentUntil: Date?
+    public var lastAppClosedSignalAt: Date?
 
     public init(
         schemaVersion: Int = 3,
@@ -306,7 +307,8 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         totalDoubleBonusCredits: Int = 0,
         qrKeyConfig: QRKeyConfig = QRKeyConfig(),
         cinemaArchive: CinemaArchiveState = CinemaArchiveState(),
-        meetingSilentUntil: Date? = nil
+        meetingSilentUntil: Date? = nil,
+        lastAppClosedSignalAt: Date? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.monitoredApps = monitoredApps
@@ -348,6 +350,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.qrKeyConfig = qrKeyConfig
         self.cinemaArchive = cinemaArchive
         self.meetingSilentUntil = meetingSilentUntil
+        self.lastAppClosedSignalAt = lastAppClosedSignalAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -392,6 +395,7 @@ public struct PhonebiaState: Codable, Hashable, Sendable {
         self.qrKeyConfig = try container.decodeIfPresent(QRKeyConfig.self, forKey: .qrKeyConfig) ?? QRKeyConfig()
         self.cinemaArchive = try container.decodeIfPresent(CinemaArchiveState.self, forKey: .cinemaArchive) ?? CinemaArchiveState()
         self.meetingSilentUntil = try container.decodeIfPresent(Date.self, forKey: .meetingSilentUntil)
+        self.lastAppClosedSignalAt = try container.decodeIfPresent(Date.self, forKey: .lastAppClosedSignalAt)
     }
 
     public static func seededDefault(now: Date = Date()) -> PhonebiaState {

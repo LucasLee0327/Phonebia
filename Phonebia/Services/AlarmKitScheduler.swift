@@ -132,6 +132,17 @@ public final class AlarmKitScheduler {
         #endif
     }
 
+    public func cancelAllPassExpiries() {
+        #if canImport(AlarmKit)
+        if !isRunningTests, #available(iOS 26.0, *) {
+            for id in scheduledPassAlarmIDs.values {
+                try? AlarmManager.shared.cancel(id: id)
+            }
+        }
+        #endif
+        scheduledPassAlarmIDs.removeAll()
+    }
+
     #if canImport(AlarmKit)
     @available(iOS 26.0, *)
     private func scheduleViaAlarmKit(
