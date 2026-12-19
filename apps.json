@@ -18,6 +18,15 @@
       "tintColor": "#E5A93C",
       "versions": [
         {
+          "version": "2.1.32",
+          "buildVersion": "32",
+          "date": "2026-12-19T08:34:55Z",
+          "localizedDescription": "Merge pull request #2 from LucasLee0327/fix/poetic-title-repetition\n\nFix repeated poetic poster titles",
+          "downloadURL": "https://github.com/LucasLee0327/Phonebia/releases/download/v2.1.32/Phonebia-2.1.32-unsigned.ipa",
+          "size": 16879744,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "2.1.25",
           "buildVersion": "25",
           "date": "2026-12-14T16:53:17Z",
