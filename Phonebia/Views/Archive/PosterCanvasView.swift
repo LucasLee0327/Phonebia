@@ -404,7 +404,7 @@ public struct PosterCanvasView: View {
 
                 if canUseVertical {
                     VStack(spacing: 1.5 * scale) {
-                        ForEach(Array(stripped).enumerated(), id: \.offset) { _, ch in
+                        ForEach(Array(stripped.enumerated()), id: \.offset) { _, ch in
                             Text(String(ch))
                                 .font(CinemaTheme.editorialSerif(23 * scale, weight: .bold))
                                 .foregroundStyle(ink)

@@ -10,6 +10,7 @@ public struct PosterDetailView: View {
     @State private var tiltY: Double = 0
     @State private var isHidingTypography: Bool = false
     @State private var motionManager: CMMotionManager?
+    @State private var cachedShareImage: UIImage?
 
     public init(poster: CinemaPoster) {
         self.poster = poster
@@ -105,7 +106,7 @@ public struct PosterDetailView: View {
                         )
                     }
 
-                    if !poster.isSeizedNG, let rendered = renderShareUIImage() {
+                    if !poster.isSeizedNG, let rendered = cachedShareImage {
                         ShareLink(
                             item: Image(uiImage: rendered),
                             preview: SharePreview(poster.title, image: Image(uiImage: rendered))
@@ -129,6 +130,9 @@ public struct PosterDetailView: View {
                 }
             }
             .onAppear {
+                if !poster.isSeizedNG && cachedShareImage == nil {
+                    cachedShareImage = renderShareUIImage()
+                }
                 startGyroIfPrestige()
             }
             .onDisappear {

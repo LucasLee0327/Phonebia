@@ -1,4 +1,8 @@
 import Foundation
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import XCTest
 @testable import Phonebia
 
@@ -229,4 +233,43 @@ final class Phase7DarkroomGachaTests: XCTestCase {
         }
         XCTAssertEqual(Set(seenTitles).count, seenTitles.count)
     }
+
+    #if canImport(UIKit)
+    @MainActor
+    func testPosterCanvasViewRendersVerticalSpineAndAllCanonicalLayoutsOnIOS18() {
+        let cases: [(title: String, layout: PosterLayoutTemplate, rarity: PosterRarity)] = [
+            ("《靜默海岸》", .boldTypographicFullbleed, .silverPrint),
+            ("《內科學導讀的勝利》", .boldTypographicFullbleed, .silverPrint),
+            ("《晨光與書房》", .swissGridEditorial, .silverPrint),
+            ("《首映票根之夜》", .archivalTicketStub, .festivalSelect),
+            ("《金棕櫚特映》", .festivalLaurelSpotlight, .palmeOr)
+        ]
+
+        for testCase in cases {
+            let poster = CinemaPoster(
+                dayKey: "2026-12-19",
+                title: testCase.title,
+                englishTitle: "TEST SCREENING",
+                subtitle: "iOS 18 layout rendering regression check.",
+                directorCredit: "DIRECTOR: TEST",
+                layoutTemplate: testCase.layout,
+                genreStyle: .kodakWarmDoc,
+                rarity: testCase.rarity,
+                artworkAssetName: nil,
+                focusMinutes: 45,
+                blockedCount: 3,
+                soberPercent: 96
+            )
+            let renderer = ImageRenderer(
+                content: PosterCanvasView(poster: poster, mode: .detailPreview)
+                    .frame(width: 320, height: 568)
+            )
+            renderer.scale = 1.0
+            XCTAssertNotNil(
+                renderer.uiImage,
+                "Expected PosterCanvasView to render for \(testCase.title) (\(testCase.layout))"
+            )
+        }
+    }
+    #endif
 }
