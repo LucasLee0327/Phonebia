@@ -18,6 +18,15 @@
       "tintColor": "#E5A93C",
       "versions": [
         {
+          "version": "2.1.34",
+          "buildVersion": "34",
+          "date": "2026-12-19T10:19:00Z",
+          "localizedDescription": "chore(icon): update AppIcon and Safari extension icons to B3 chomp clapperboard",
+          "downloadURL": "https://github.com/LucasLee0327/Phonebia/releases/download/v2.1.34/Phonebia-2.1.34-unsigned.ipa",
+          "size": 16902559,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "2.1.33",
           "buildVersion": "33",
           "date": "2026-12-19T09:13:45Z",
