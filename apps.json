@@ -18,6 +18,15 @@
       "tintColor": "#E5A93C",
       "versions": [
         {
+          "version": "2.1.33",
+          "buildVersion": "33",
+          "date": "2026-12-19T09:13:45Z",
+          "localizedDescription": "fix(archive): wrap EnumeratedSequence in Array for iOS 18 compatibility and cache PosterDetailView share image",
+          "downloadURL": "https://github.com/LucasLee0327/Phonebia/releases/download/v2.1.33/Phonebia-2.1.33-unsigned.ipa",
+          "size": 16879653,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "2.1.32",
           "buildVersion": "32",
           "date": "2026-12-19T08:34:55Z",
