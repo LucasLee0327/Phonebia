@@ -844,18 +844,45 @@ public enum PosterEngine {
         if let topReel = todayReels.first,
            !topReel.title.isEmpty,
            !topReel.title.hasPrefix("無題場次") {
-            let fmt = sessionFusionFormats[Int(seed % UInt64(sessionFusionFormats.count))]
-            let zhTitle = String(format: fmt.zh, topReel.title)
-            let enTitle = String(format: fmt.en, topReel.title.uppercased())
-            let sub = "今日累計 \(perf.focusMinutes)m 片場曝光，擊退 \(perf.blockedCount) 次分心誘惑。"
-            return (zhTitle, enTitle, sub)
+            let fusedTitles = sessionFusionFormats.map { fmt -> (zh: String, en: String, sub: String) in
+                let zhTitle = String(format: fmt.zh, topReel.title)
+                let enTitle = String(format: fmt.en, topReel.title.uppercased())
+                return (zhTitle, enTitle, "今日累計 \(perf.focusMinutes)m 片場曝光，擊退 \(perf.blockedCount) 次分心誘惑。")
+            }
+            let recentSet = Set(state.cinemaArchive.recentTitleHistory)
+            let fresh = fusedTitles.filter { !recentSet.contains($0.zh) }
+            if let chosen = fresh.isEmpty ? nil : fresh[Int(seed % UInt64(fresh.count))] {
+                return (chosen.zh, chosen.en, chosen.sub)
+            }
         }
 
-        var bank = poeticTitlesByTheme[themeID] ?? poeticTitlesByTheme["dawn_study"]!
+        var bank: [(zh: String, en: String, sub: String)] = []
+        var seenTitles = Set<String>()
+        var orderedThemeIDs = [themeID]
+        orderedThemeIDs.append(contentsOf: poeticTitlesByTheme.keys.sorted().filter { $0 != themeID })
+        for themeID in orderedThemeIDs {
+            guard let themeBank = poeticTitlesByTheme[themeID] else { continue }
+            for candidate in themeBank where seenTitles.insert(candidate.zh).inserted {
+                bank.append(candidate)
+            }
+        }
+        for entry in PosterArtworkCatalog.allEntries {
+            if let entryZH = entry.poeticTitleZH,
+               let entryEN = entry.poeticTitleEN,
+               seenTitles.insert("《\(entryZH)》").inserted {
+                bank.append((
+                    "《\(entryZH)》",
+                    entryEN,
+                    "當日等價曝光 \(perf.equivalentMinutes)m · 清醒佔比 \(perf.soberPercent)%。"
+                ))
+            }
+        }
         if let entryZH = artworkEntry?.poeticTitleZH,
            let entryEN = artworkEntry?.poeticTitleEN {
             let artworkPair = ("《\(entryZH)》", entryEN, "當日等價曝光 \(perf.equivalentMinutes)m · 清醒佔比 \(perf.soberPercent)%。")
-            bank.insert(artworkPair, at: 0)
+            if seenTitles.insert(artworkPair.0).inserted {
+                bank.insert(artworkPair, at: 0)
+            }
         }
 
         let recentSet = Set(state.cinemaArchive.recentTitleHistory)
