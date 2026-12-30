@@ -2,6 +2,9 @@
   const STORAGE_KEY = "phonebia_state";
   const SYNC_HASH_PREFIX = "#phonebia_sync=";
   const HOST_ID = "phonebia-web-shield-root";
+  // 目前蓋在頁面上的內容：同一條封鎖不重畫，標語才不會一直換
+  let mountedKey = "";
+  let mountedHost = null;
   let lastTriggeredKey = "";
   let lastTriggeredAt = 0;
 
@@ -89,11 +92,12 @@
   }
 
   function removeShieldOverlay() {
-    const existing = document.getElementById(HOST_ID);
-    if (existing) existing.remove();
+    if (mountedHost) mountedHost.remove();
+    mountedHost = null;
+    mountedKey = "";
   }
 
-  function mountOverlay(htmlContent) {
+  function mountOverlay(key, htmlContent) {
     const attach = () => {
       const target = document.documentElement || document.body;
       if (!target) {
@@ -107,6 +111,8 @@
       const shadow = host.attachShadow({ mode: "open" });
       shadow.innerHTML = htmlContent;
       target.appendChild(host);
+      mountedHost = host;
+      mountedKey = key;
     };
     attach();
   }
@@ -123,7 +129,7 @@
     const enabledCount = Array.isArray(payload.websites)
       ? payload.websites.filter((w) => w.isEnabled).length
       : 0;
-    mountOverlay(`
+    mountOverlay("sync", `
       <style>
         :host { all: initial; }
         .wrap {
@@ -168,20 +174,34 @@
     `);
   }
 
+  // 同一網站十分鐘內固定同一句，網頁重新載入也不會一直換
+  function pickQuote(quotes, domain, date) {
+    let seed = Math.floor(date.getTime() / 600000);
+    for (const ch of domain) seed = (seed * 31 + ch.codePointAt(0)) >>> 0;
+    return quotes[seed % quotes.length];
+  }
+
   function showBlockedScreen(state, match) {
+    const domain = normalizeDomain(match.site.domain);
+    const key = "block:" + domain + ":" + match.ruleTitle;
+    const alarmURL = "phonebia://alarm?site=" + encodeURIComponent(domain);
+    if (mountedHost && mountedKey === key) {
+      // 網頁把封鎖畫面清掉時，補回同一個畫面
+      if (!mountedHost.isConnected) document.documentElement.appendChild(mountedHost);
+      triggerAlarmIfDue(state, domain, alarmURL);
+      return;
+    }
     try {
       window.stop();
     } catch (_) {}
 
-    const domain = normalizeDomain(match.site.domain);
     const quotes = Array.isArray(state.quotes) && state.quotes.length > 0
       ? state.quotes
       : ["非開放時段，請先放下手機"];
-    const quote = quotes[Math.floor(Math.random() * quotes.length)];
-    const alarmURL = "phonebia://alarm?site=" + encodeURIComponent(domain);
+    const quote = pickQuote(quotes, domain, new Date());
     const emergencyURL = "phonebia://emergency?site=" + encodeURIComponent(domain);
 
-    mountOverlay(`
+    mountOverlay(key, `
       <style>
         :host { all: initial; }
         .wrap {
@@ -256,6 +276,10 @@
       </div>
     `);
 
+    triggerAlarmIfDue(state, domain, alarmURL);
+  }
+
+  function triggerAlarmIfDue(state, domain, alarmURL) {
     if (state.autoTriggerAlarm) {
       const nowMs = Date.now();
       if (lastTriggeredKey !== domain || nowMs - lastTriggeredAt > 12000) {
