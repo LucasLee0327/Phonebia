@@ -32,7 +32,8 @@ final class WebShieldTests: XCTestCase {
         var quotes: Set<String> = []
         for _ in 0..<4 {
             try await Task.sleep(for: .seconds(2))
-            let result = try XCTUnwrap(try await web.evaluateJavaScript(probe) as? String)
+            let value = try await web.evaluateJavaScript(probe)
+            let result = try XCTUnwrap(value as? String)
             quotes.insert(result)
             // 模擬網頁自己重畫，把封鎖畫面清掉
             _ = try await web.evaluateJavaScript("document.querySelector('[id$=web-shield-root]')?.remove(); true")
