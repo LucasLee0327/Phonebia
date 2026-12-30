@@ -18,6 +18,15 @@
       "tintColor": "#E5A93C",
       "versions": [
         {
+          "version": "2.1.39",
+          "buildVersion": "39",
+          "date": "2026-12-30T13:43:02Z",
+          "localizedDescription": "fix(safari): 網站封鎖頁的標語固定，不再一直跳 (#4)\n\n同一條封鎖只畫一次，同一網站十分鐘內固定同一句標語。\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+          "downloadURL": "https://github.com/LucasLee0327/Phonebia/releases/download/v2.1.39/Phonebia-2.1.39-unsigned.ipa",
+          "size": 16912688,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "2.1.34",
           "buildVersion": "34",
           "date": "2026-12-19T10:19:00Z",
